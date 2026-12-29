@@ -594,17 +594,6 @@ h1 {
   left: 4%;
 }
 
-.map-grid {
-  position: absolute;
-  z-index: 2;
-  inset: 0;
-  background-image:
-    linear-gradient(rgb(192 207 169 / 5%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(192 207 169 / 5%) 1px, transparent 1px);
-  background-size: 12.5% 20%;
-  pointer-events: none;
-}
-
 canvas {
   position: relative;
   z-index: 0;
@@ -772,6 +761,22 @@ canvas {
 
 .legend-dot--asset {
   background: #d9c56f;
+}
+
+.legend-dot--safe {
+  background: #80bd9a;
+  box-shadow: 0 0 6px rgb(128 189 154 / 45%);
+}
+
+.legend-cell {
+  width: 8px;
+  height: 8px;
+  display: inline-block;
+  border: 1px solid rgb(204 220 177 / 55%);
+}
+
+.legend-cell--forest {
+  background: #3a6741;
 }
 
 .legend-line {

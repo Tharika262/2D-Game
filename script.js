@@ -116,6 +116,20 @@ class GameStateManager {
   }
 }
 
+const MAP_COLUMNS = 24;
+const MAP_ROWS = 18;
+const CELL_TYPES = Object.freeze({
+  GRASS: "grass",
+  FOREST: "forest",
+  TRAIL: "trail",
+  FIREBREAK: "firebreak",
+  SAFE_ZONE: "safe-zone",
+});
+const SAFE_ZONES = [
+  { column: 2, row: 2, columns: 3, rows: 3, label: "SAFE ZONE 01" },
+  { column: 19, row: 14, columns: 3, rows: 3, label: "SAFE ZONE 02" },
+];
+
 function createRandom(seed) {
   let value = seed;
   return () => {
@@ -123,6 +137,76 @@ function createRandom(seed) {
     return (value - 1) / 2147483646;
   };
 }
+
+function createForestMap() {
+  const random = createRandom(1847);
+  const terrainNoise = Array.from({ length: MAP_ROWS }, () =>
+    Array.from({ length: MAP_COLUMNS }, random),
+  );
+  const cells = terrainNoise.map((rowNoise, row) =>
+    rowNoise.map((noise, column) => {
+      let nearbyTotal = 0;
+      let nearbyCount = 0;
+
+      for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
+        for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
+          const nearbyRow = row + offsetY;
+          const nearbyColumn = column + offsetX;
+          if (nearbyRow >= 0 && nearbyRow < MAP_ROWS && nearbyColumn >= 0 && nearbyColumn < MAP_COLUMNS) {
+            nearbyTotal += terrainNoise[nearbyRow][nearbyColumn];
+            nearbyCount += 1;
+          }
+        }
+      }
+
+      const type = nearbyTotal / nearbyCount > 0.52 ? CELL_TYPES.FOREST : CELL_TYPES.GRASS;
+      return {
+        type,
+        variation: noise,
+        seed: Math.floor(random() * 2147483646) + 1,
+        treeCount: type === CELL_TYPES.FOREST ? (random() > 0.76 ? 2 : 1) : 0,
+        hasBush: type === CELL_TYPES.FOREST && random() > 0.62,
+        hasRock: random() > (type === CELL_TYPES.FOREST ? 0.91 : 0.84),
+      };
+    }),
+  );
+
+  paintRoute(cells, [[-1, 15], [3, 14], [6, 16], [9, 13], [12, 11], [15, 8], [14, 6], [18, 5], [21, 2], [24, 0]], CELL_TYPES.TRAIL);
+  paintRoute(cells, [[9, 13], [7, 10], [8, 7], [11, 5]], CELL_TYPES.TRAIL);
+  paintRoute(cells, [[15, 8], [18, 9], [21, 9], [24, 11]], CELL_TYPES.TRAIL);
+  paintRoute(cells, [[18, 1], [17, 5], [18, 8], [20, 10], [22, 12]], CELL_TYPES.FIREBREAK);
+  paintRoute(cells, [[18, 8], [20, 6], [23, 5]], CELL_TYPES.FIREBREAK);
+
+  SAFE_ZONES.forEach((zone) => {
+    for (let row = zone.row; row < zone.row + zone.rows; row += 1) {
+      for (let column = zone.column; column < zone.column + zone.columns; column += 1) {
+        cells[row][column].type = CELL_TYPES.SAFE_ZONE;
+      }
+    }
+  });
+
+  return { columns: MAP_COLUMNS, rows: MAP_ROWS, cells, safeZones: SAFE_ZONES };
+}
+
+function paintRoute(cells, waypoints, type) {
+  for (let index = 0; index < waypoints.length - 1; index += 1) {
+    const [startColumn, startRow] = waypoints[index];
+    const [endColumn, endRow] = waypoints[index + 1];
+    const steps = Math.max(Math.abs(endColumn - startColumn), Math.abs(endRow - startRow)) * 4;
+
+    for (let step = 0; step <= steps; step += 1) {
+      const progress = steps === 0 ? 0 : step / steps;
+      const column = Math.round(startColumn + (endColumn - startColumn) * progress);
+      const row = Math.round(startRow + (endRow - startRow) * progress);
+
+      if (row >= 0 && row < MAP_ROWS && column >= 0 && column < MAP_COLUMNS) {
+        cells[row][column].type = type;
+      }
+    }
+  }
+}
+
+const forestMap = createForestMap();
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
@@ -135,85 +219,82 @@ function resizeCanvas() {
 }
 
 function drawForest(width, height) {
-  const random = createRandom(1847);
-  const scale = Math.min(width, height);
+  const cellWidth = width / forestMap.columns;
+  const cellHeight = height / forestMap.rows;
 
   context.clearRect(0, 0, width, height);
 
-  const ground = context.createLinearGradient(0, 0, width, height);
-  ground.addColorStop(0, "#527b49");
-  ground.addColorStop(0.5, "#416b42");
-  ground.addColorStop(1, "#31583b");
-  context.fillStyle = ground;
-  context.fillRect(0, 0, width, height);
+  forestMap.cells.forEach((row, rowIndex) => {
+    row.forEach((cell, columnIndex) => {
+      drawCell(cell, columnIndex * cellWidth, rowIndex * cellHeight, cellWidth, cellHeight);
+    });
+  });
 
-  drawGrass(width, height, scale, random);
-  drawForestCover(width, height, scale, random);
-  drawForestPaths(width, height, scale);
-  drawGroundDetails(width, height, scale, random);
+  drawTrailNetwork(cellWidth, cellHeight);
+  drawFirebreakNetwork(cellWidth, cellHeight);
+  drawSafeZones(cellWidth, cellHeight);
+  drawCellGrid(width, height, cellWidth, cellHeight);
 }
 
-function drawGrass(width, height, scale, random) {
-  const patches = ["#6f914c", "#73934f", "#315b3b", "#789750"];
+function drawCell(cell, x, y, width, height) {
+  const random = createRandom(cell.seed);
+  const palette = {
+    [CELL_TYPES.GRASS]: ["#4c7647", "#527b49", "#587e4a", "#4b7245"],
+    [CELL_TYPES.FOREST]: ["#315a3b", "#355f3e", "#396342", "#32583a"],
+    [CELL_TYPES.TRAIL]: ["#8e784f", "#977f52", "#927b50"],
+    [CELL_TYPES.FIREBREAK]: ["#696849", "#706e4c", "#74704d"],
+    [CELL_TYPES.SAFE_ZONE]: ["#426b57", "#47715b", "#4a735d"],
+  };
+  const shades = palette[cell.type];
 
-  for (let index = 0; index < 90; index += 1) {
-    const x = random() * width;
-    const y = random() * height;
-    const radius = scale * (0.025 + random() * 0.09);
+  context.fillStyle = shades[Math.floor(cell.variation * shades.length)];
+  context.fillRect(x, y, width + 0.5, height + 0.5);
 
-    context.globalAlpha = 0.08 + random() * 0.1;
-    context.fillStyle = patches[Math.floor(random() * patches.length)];
-    context.beginPath();
-    context.ellipse(x, y, radius * 1.4, radius * 0.65, random() * Math.PI, 0, Math.PI * 2);
-    context.fill();
+  if (cell.type === CELL_TYPES.GRASS || cell.type === CELL_TYPES.FOREST) {
+    drawCellGrass(x, y, width, height, cell.type === CELL_TYPES.FOREST ? 2 : 4, random);
   }
 
-  context.globalAlpha = 0.34;
-  for (let index = 0; index < 750; index += 1) {
-    const x = random() * width;
-    const y = random() * height;
-    const length = scale * (0.003 + random() * 0.009);
+  if (cell.type === CELL_TYPES.FOREST) {
+    drawCellTrees(cell, x, y, width, height, random);
+  } else if (cell.type === CELL_TYPES.GRASS && cell.hasRock) {
+    drawRock(x + width * (0.32 + random() * 0.35), y + height * 0.66, Math.min(width, height) * 0.11, random());
+  }
+}
 
-    context.strokeStyle = random() > 0.5 ? "#a2b96a" : "#244d34";
-    context.lineWidth = Math.max(0.7, scale * 0.002);
+function drawCellGrass(x, y, width, height, bladeCount, random) {
+  const size = Math.min(width, height);
+  for (let index = 0; index < bladeCount; index += 1) {
+    const bladeX = x + random() * width;
+    const bladeY = y + random() * height;
+    const bladeHeight = size * (0.06 + random() * 0.08);
+
+    context.strokeStyle = random() > 0.5 ? "rgb(173 198 118 / 53%)" : "rgb(34 78 48 / 58%)";
+    context.lineWidth = Math.max(0.6, size * 0.022);
     context.beginPath();
-    context.moveTo(x, y);
-    context.lineTo(x + length * (random() - 0.5), y - length);
+    context.moveTo(bladeX, bladeY);
+    context.lineTo(bladeX + (random() - 0.5) * bladeHeight, bladeY - bladeHeight);
     context.stroke();
   }
-  context.globalAlpha = 1;
 }
 
-function drawForestCover(width, height, scale, random) {
-  const trees = [];
-  for (let index = 0; index < 92; index += 1) {
-    trees.push({
-      x: width * (0.025 + random() * 0.95),
-      y: height * (0.035 + random() * 0.93),
-      size: scale * (0.019 + random() * 0.024),
-      shade: Math.floor(random() * 4),
-    });
-  }
-  trees.sort((first, second) => first.y - second.y);
+function drawCellTrees(cell, x, y, width, height, random) {
+  const size = Math.min(width, height);
+  const treeSpots = cell.treeCount > 1 ? [[0.32, 0.64], [0.69, 0.7]] : [[0.5, 0.69]];
 
-  trees.forEach((tree) => drawPine(tree.x, tree.y, tree.size, tree.shade));
-
-  for (let index = 0; index < 34; index += 1) {
-    drawBush(
-      width * (0.02 + random() * 0.96),
-      height * (0.04 + random() * 0.92),
-      scale * (0.012 + random() * 0.014),
-      random(),
+  treeSpots.forEach(([offsetX, offsetY]) => {
+    drawPine(
+      x + width * offsetX,
+      y + height * offsetY,
+      size * (0.15 + random() * 0.035),
+      Math.floor(random() * 4),
     );
-  }
+  });
 
-  for (let index = 0; index < 16; index += 1) {
-    drawRock(
-      width * (0.035 + random() * 0.93),
-      height * (0.045 + random() * 0.9),
-      scale * (0.008 + random() * 0.012),
-      random(),
-    );
+  if (cell.hasBush) {
+    drawBush(x + width * 0.76, y + height * 0.83, size * 0.1, random());
+  }
+  if (cell.hasRock) {
+    drawRock(x + width * 0.23, y + height * 0.83, size * 0.075, random());
   }
 }
 
@@ -301,96 +382,126 @@ function drawRock(x, y, size, variation) {
   context.fill();
 }
 
-function drawForestPaths(width, height, scale) {
+function drawTrailNetwork(cellWidth, cellHeight) {
+  const size = Math.min(cellWidth, cellHeight);
   context.lineCap = "round";
   context.lineJoin = "round";
+  traceCellNetwork(CELL_TYPES.TRAIL, cellWidth, cellHeight);
+  context.strokeStyle = "#5a4e37";
+  context.lineWidth = size * 0.88;
+  context.stroke();
 
-  const trails = [
-    {
-      width: scale * 0.09,
-      points: [
-        [-0.04, 0.86],
-        [0.2, 0.68],
-        [0.31, 0.99],
-        [0.49, 0.77],
-        [0.69, 0.57],
-        [0.61, 0.39],
-        [0.84, 0.34],
-        [1.04, 0.13],
-      ],
-    },
-    {
-      width: scale * 0.052,
-      points: [
-        [0.3, 0.81],
-        [0.25, 0.58],
-        [0.41, 0.49],
-        [0.45, 0.3],
-        [0.56, 0.17],
-      ],
-    },
-    {
-      width: scale * 0.045,
-      points: [
-        [0.66, 0.54],
-        [0.76, 0.7],
-        [0.91, 0.66],
-        [1.03, 0.76],
-      ],
-    },
-  ];
+  traceCellNetwork(CELL_TYPES.TRAIL, cellWidth, cellHeight);
+  context.strokeStyle = "#a18a59";
+  context.lineWidth = size * 0.67;
+  context.stroke();
 
-  trails.forEach((trail) => {
-    traceTrail(trail.points, width, height);
-    context.strokeStyle = "#554c35";
-    context.lineWidth = trail.width * 1.16;
-    context.stroke();
+  traceCellNetwork(CELL_TYPES.TRAIL, cellWidth, cellHeight);
+  context.strokeStyle = "rgb(219 201 148 / 45%)";
+  context.lineWidth = Math.max(1, size * 0.045);
+  context.stroke();
+}
 
-    traceTrail(trail.points, width, height);
-    context.strokeStyle = "#a08b5b";
-    context.lineWidth = trail.width;
-    context.stroke();
+function drawFirebreakNetwork(cellWidth, cellHeight) {
+  const size = Math.min(cellWidth, cellHeight);
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  traceCellNetwork(CELL_TYPES.FIREBREAK, cellWidth, cellHeight);
+  context.strokeStyle = "#555940";
+  context.lineWidth = size * 0.82;
+  context.stroke();
 
-    traceTrail(trail.points, width, height);
-    context.strokeStyle = "rgb(207 185 125 / 32%)";
-    context.lineWidth = Math.max(1, trail.width * 0.12);
-    context.stroke();
+  traceCellNetwork(CELL_TYPES.FIREBREAK, cellWidth, cellHeight);
+  context.setLineDash([size * 0.16, size * 0.13]);
+  context.strokeStyle = "#d7c783";
+  context.lineWidth = Math.max(1.5, size * 0.12);
+  context.stroke();
+  context.setLineDash([]);
+}
+
+function traceCellNetwork(type, cellWidth, cellHeight) {
+  const connections = [[1, 0], [0, 1], [1, 1], [-1, 1]];
+  context.beginPath();
+
+  forestMap.cells.forEach((row, rowIndex) => {
+    row.forEach((cell, columnIndex) => {
+      if (cell.type !== type) {
+        return;
+      }
+
+      connections.forEach(([offsetX, offsetY]) => {
+        const nextRow = rowIndex + offsetY;
+        const nextColumn = columnIndex + offsetX;
+        if (nextRow < 0 || nextRow >= forestMap.rows || nextColumn < 0 || nextColumn >= forestMap.columns) {
+          return;
+        }
+        if (forestMap.cells[nextRow][nextColumn].type !== type) {
+          return;
+        }
+
+        context.moveTo((columnIndex + 0.5) * cellWidth, (rowIndex + 0.5) * cellHeight);
+        context.lineTo((nextColumn + 0.5) * cellWidth, (nextRow + 0.5) * cellHeight);
+      });
+    });
   });
 }
 
-function traceTrail(points, width, height) {
-  const coordinates = points.map(([x, y]) => [x * width, y * height]);
-  context.beginPath();
-  context.moveTo(coordinates[0][0], coordinates[0][1]);
+function drawSafeZones(cellWidth, cellHeight) {
+  const size = Math.min(cellWidth, cellHeight);
+  context.textAlign = "center";
+  context.textBaseline = "middle";
 
-  for (let index = 1; index < coordinates.length - 1; index += 1) {
-    const current = coordinates[index];
-    const next = coordinates[index + 1];
-    const midpointX = (current[0] + next[0]) / 2;
-    const midpointY = (current[1] + next[1]) / 2;
-    context.quadraticCurveTo(current[0], current[1], midpointX, midpointY);
-  }
+  forestMap.safeZones.forEach((zone) => {
+    const x = zone.column * cellWidth;
+    const y = zone.row * cellHeight;
+    const width = zone.columns * cellWidth;
+    const height = zone.rows * cellHeight;
+    const centerX = x + width / 2;
+    const centerY = y + height / 2;
 
-  const last = coordinates[coordinates.length - 1];
-  context.lineTo(last[0], last[1]);
+    context.strokeStyle = "rgb(158 210 174 / 85%)";
+    context.lineWidth = Math.max(1, size * 0.055);
+    context.strokeRect(x + 1, y + 1, width - 2, height - 2);
+
+    context.fillStyle = "rgb(20 46 39 / 80%)";
+    context.beginPath();
+    context.arc(centerX, centerY - size * 0.2, size * 0.19, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "#a6d2a7";
+    context.lineWidth = Math.max(1, size * 0.055);
+    context.beginPath();
+    context.moveTo(centerX - size * 0.1, centerY - size * 0.2);
+    context.lineTo(centerX + size * 0.1, centerY - size * 0.2);
+    context.moveTo(centerX, centerY - size * 0.3);
+    context.lineTo(centerX, centerY - size * 0.1);
+    context.stroke();
+
+    context.fillStyle = "#e0ebd0";
+    context.font = `700 ${Math.max(5, Math.min(size * 0.25, width * 0.1))}px Segoe UI, sans-serif`;
+    context.fillText(zone.label, centerX, centerY + size * 0.2);
+  });
 }
 
-function drawGroundDetails(width, height, scale, random) {
-  for (let index = 0; index < 24; index += 1) {
-    const x = random() * width;
-    const y = random() * height;
-    const radius = scale * (0.002 + random() * 0.003);
+function drawCellGrid(width, height, cellWidth, cellHeight) {
+  context.strokeStyle = "rgb(209 222 190 / 38%)";
+  context.lineWidth = Math.max(0.65, Math.min(cellWidth, cellHeight) * 0.025);
+  context.beginPath();
 
-    context.fillStyle = random() > 0.5 ? "#bdad79" : "#d0bd83";
-    context.globalAlpha = 0.55;
-    context.beginPath();
-    context.ellipse(x, y, radius * 1.7, radius, random() * Math.PI, 0, Math.PI * 2);
-    context.fill();
+  for (let column = 0; column <= forestMap.columns; column += 1) {
+    const x = column * cellWidth;
+    context.moveTo(x, 0);
+    context.lineTo(x, height);
   }
-  context.globalAlpha = 1;
+  for (let row = 0; row <= forestMap.rows; row += 1) {
+    const y = row * cellHeight;
+    context.moveTo(0, y);
+    context.lineTo(width, y);
+  }
+  context.stroke();
 }
 
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
 
 window.firebreakGame = new GameStateManager();
+window.firebreakMap = forestMap;
