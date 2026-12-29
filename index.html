@@ -113,10 +113,16 @@
               <span class="live-indicator"><span class="status-dot"></span> <span id="mission-state-label">MISSION STAGED</span></span>
               <h2 id="map-title">Pinewatch region</h2>
             </div>
-            <div class="map-toolbar__tools" aria-label="Map display options">
-              <span class="map-tool map-tool--selected">TACTICAL</span>
-              <span class="map-tool">TERRAIN</span>
-              <span class="map-zoom" aria-label="Map zoom level">− <span>100%</span> +</span>
+            <div class="map-toolbar__tools">
+              <div class="map-mode-toggle" role="group" aria-label="Map style">
+                <button class="map-tool map-tool--selected" type="button" data-map-mode="tactical" aria-pressed="true">Tactical</button>
+                <button class="map-tool" type="button" data-map-mode="terrain" aria-pressed="false">Terrain</button>
+              </div>
+              <div class="map-zoom" role="group" aria-label="Map zoom controls">
+                <button class="map-zoom__button" type="button" data-map-zoom="-10" aria-label="Zoom out">−</button>
+                <output class="map-zoom__level" id="map-zoom-level" aria-live="polite">100%</output>
+                <button class="map-zoom__button" type="button" data-map-zoom="10" aria-label="Zoom in">+</button>
+              </div>
             </div>
           </div>
           <div class="map-command-bar">
@@ -176,16 +182,22 @@
             </div>
           </section>
 
-          <div class="game__board">
-            <div class="map-coordinates map-coordinates--top" aria-hidden="true"><span>42°18'N</span><span>42°20'N</span><span>42°22'N</span><span>42°24'N</span></div>
-            <div class="map-coordinates map-coordinates--side" aria-hidden="true"><span>121°42'W</span><span>121°44'W</span><span>121°46'W</span></div>
-            <canvas
-              id="game-canvas"
-              aria-label="Tactical forest map with fire locations, evacuation route starts, safe zones, evacuation points, and the commander"
-              role="img"
-            >
-              Your browser does not support the HTML5 canvas.
-            </canvas>
+          <div class="game__board" id="game-board" data-map-mode="tactical">
+            <div class="map-scene" id="map-scene">
+              <div class="map-coordinates map-coordinates--top" aria-hidden="true"><span>42°18'N</span><span>42°20'N</span><span>42°22'N</span><span>42°24'N</span></div>
+              <div class="map-coordinates map-coordinates--side" aria-hidden="true"><span>121°42'W</span><span>121°44'W</span><span>121°46'W</span></div>
+              <canvas
+                id="game-canvas"
+                aria-label="Tactical forest map with fire locations, evacuation route starts, safe zones, evacuation points, and the commander"
+                role="img"
+              >
+                Your browser does not support the HTML5 canvas.
+              </canvas>
+              <div class="map-overlay map-overlay--north" aria-hidden="true"><span>N</span> ↑</div>
+              <div class="map-overlay map-overlay--scale" aria-hidden="true"><span></span> 2 km</div>
+              <div class="map-alert"><span class="map-alert__icon" aria-hidden="true">!</span><span><strong id="map-alert-title">Fire front advancing</strong><small id="map-alert-detail">Sector 4 · 1.8 km from power station</small></span></div>
+              <div class="map-overlay map-overlay--layers" aria-hidden="true">◈ <span>FIELD LAYERS</span></div>
+            </div>
             <section class="game-state-screen" id="game-state-screen" aria-labelledby="game-state-title" aria-live="polite">
               <p class="game-state-screen__eyebrow" id="game-state-eyebrow">MISSION BRIEFING</p>
               <h2 id="game-state-title">Ready to deploy?</h2>
@@ -193,10 +205,6 @@
               <button class="game-state-screen__action" id="game-state-action" type="button">Begin mission</button>
               <p class="game-state-screen__hint">Your command map is ready.</p>
             </section>
-            <div class="map-overlay map-overlay--north" aria-hidden="true"><span>N</span> ↑</div>
-            <div class="map-overlay map-overlay--scale" aria-hidden="true"><span></span> 2 km</div>
-            <div class="map-alert"><span class="map-alert__icon" aria-hidden="true">!</span><span><strong id="map-alert-title">Fire front advancing</strong><small id="map-alert-detail">Sector 4 · 1.8 km from power station</small></span></div>
-            <div class="map-overlay map-overlay--layers">◈ <span>LAYERS</span></div>
           </div>
 
           <div class="map-legend" aria-label="Map legend">
@@ -250,7 +258,14 @@
       </section>
 
       <footer class="command-footer">
-        <div class="command-footer__hint"><span class="keyboard-key">SPACE</span> Pause command <span class="footer-divider">·</span> Select a unit to issue orders</div>
+        <div class="command-footer__hint">
+          <button class="pause-command" id="pause-command" type="button" aria-label="Pause mission (Space)" aria-pressed="false" disabled>
+            <span class="keyboard-key" aria-hidden="true">SPACE</span>
+            <span id="pause-command-label">Pause mission</span>
+          </button>
+          <span class="footer-divider" aria-hidden="true">·</span>
+          <span>Click or tap a map cell to use the selected tool.</span>
+        </div>
         <div class="command-footer__right"><span>MISSION TIME</span><strong id="mission-elapsed-time">00:00</strong><span class="footer-divider">·</span><span class="connection"><i></i> ALL SYSTEMS NOMINAL</span></div>
       </footer>
 
@@ -283,7 +298,7 @@
             </section>
             <section class="help-guide-card" aria-labelledby="help-controls-title">
               <h3 id="help-controls-title">Controls and scoring</h3>
-              <p>Click or tap a tool, then click or tap a map cell. Keyboard users can Tab to a button and press Enter or Space to select it.</p>
+              <p>Click or tap a tool, then click or tap a map cell. Use Tactical/Terrain to change the map display and −/+ to zoom. Pause or resume with the footer button or Space while the game page is focused. Keyboard users can Tab to a button and press Enter or Space.</p>
               <ul>
                 <li>Place a firebreak: <strong>+10</strong></li>
                 <li>Extinguish a fire: <strong>+25</strong></li>

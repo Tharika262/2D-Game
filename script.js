@@ -1,6 +1,8 @@
 const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
 let selectedTool = "inspect";
+let mapDisplayMode = "tactical";
+let mapZoomPercent = 100;
 let selectedCell = null;
 let hoveredCell = null;
 let pendingEvacuationStart = null;
@@ -23,13 +25,15 @@ const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)
 const GAME_STATES = Object.freeze({
   START: "START",
   PLAYING: "PLAYING",
+  PAUSED: "PAUSED",
   LEVEL_COMPLETE: "LEVEL-COMPLETE",
   GAME_OVER: "GAME-OVER",
 });
 
 const ALLOWED_TRANSITIONS = Object.freeze({
   [GAME_STATES.START]: [GAME_STATES.PLAYING],
-  [GAME_STATES.PLAYING]: [GAME_STATES.LEVEL_COMPLETE, GAME_STATES.GAME_OVER],
+  [GAME_STATES.PLAYING]: [GAME_STATES.PAUSED, GAME_STATES.LEVEL_COMPLETE, GAME_STATES.GAME_OVER],
+  [GAME_STATES.PAUSED]: [GAME_STATES.PLAYING],
   [GAME_STATES.LEVEL_COMPLETE]: [GAME_STATES.START, GAME_STATES.PLAYING],
   [GAME_STATES.GAME_OVER]: [GAME_STATES.START, GAME_STATES.PLAYING],
 });
@@ -45,6 +49,14 @@ const STATE_PRESENTATION = Object.freeze({
   },
   [GAME_STATES.PLAYING]: {
     status: "LIVE MAP",
+  },
+  [GAME_STATES.PAUSED]: {
+    status: "MISSION PAUSED",
+    eyebrow: "COMMAND PAUSED",
+    title: "Mission paused",
+    description: "The fire and mission clock are standing by. Resume when you are ready.",
+    action: "Resume mission",
+    hint: "Press Space or select Resume mission to continue.",
   },
   [GAME_STATES.LEVEL_COMPLETE]: {
     status: "OBJECTIVES SECURED",
@@ -78,6 +90,8 @@ class GameStateManager {
     this.action.addEventListener("click", () => {
       if (this.state === GAME_STATES.START) {
         this.start();
+      } else if (this.state === GAME_STATES.PAUSED) {
+        this.togglePause();
       } else if (this.state === GAME_STATES.LEVEL_COMPLETE && currentLevel === 1) {
         this.startNextLevel();
       } else if (this.state === GAME_STATES.GAME_OVER) {
@@ -92,6 +106,14 @@ class GameStateManager {
 
   start() {
     this.transitionTo(GAME_STATES.PLAYING);
+  }
+
+  togglePause() {
+    if (this.state === GAME_STATES.PLAYING) {
+      this.transitionTo(GAME_STATES.PAUSED);
+    } else if (this.state === GAME_STATES.PAUSED) {
+      this.transitionTo(GAME_STATES.PLAYING);
+    }
   }
 
   completeLevel() {
@@ -631,22 +653,31 @@ function loadLevel(level) {
   resizeCanvas();
 }
 
-function resizeCanvas() {
+function getCanvasLogicalSize() {
   const bounds = canvas.getBoundingClientRect();
-  if (bounds.width <= 0 || bounds.height <= 0) {
+  const zoomScale = mapZoomPercent / 100;
+  return {
+    width: bounds.width / zoomScale,
+    height: bounds.height / zoomScale,
+  };
+}
+
+function resizeCanvas() {
+  const { width, height } = getCanvasLogicalSize();
+  if (width <= 0 || height <= 0) {
     return;
   }
 
   const pixelRatio = window.devicePixelRatio || 1;
-  const pixelWidth = Math.round(bounds.width * pixelRatio);
-  const pixelHeight = Math.round(bounds.height * pixelRatio);
+  const pixelWidth = Math.round(width * pixelRatio);
+  const pixelHeight = Math.round(height * pixelRatio);
 
   if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
     canvas.width = pixelWidth;
     canvas.height = pixelHeight;
   }
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-  drawForest(bounds.width, bounds.height);
+  drawForest(width, height);
 }
 
 function drawForest(width, height) {
@@ -1261,6 +1292,10 @@ function drawFeatureLabel(centerX, centerY, label, background, foreground, size)
 }
 
 function drawCellGrid(width, height, cellWidth, cellHeight) {
+  if (mapDisplayMode === "terrain") {
+    return;
+  }
+
   context.strokeStyle = "rgb(209 222 190 / 38%)";
   context.lineWidth = Math.max(0.65, Math.min(cellWidth, cellHeight) * 0.025);
   context.beginPath();
@@ -1828,8 +1863,8 @@ function canPlaceFirebreak(cell) {
 }
 
 function drawCurrentMap() {
-  const bounds = canvas.getBoundingClientRect();
-  drawForest(bounds.width, bounds.height);
+  const { width, height } = getCanvasLogicalSize();
+  drawForest(width, height);
 }
 
 window.addEventListener("resize", resizeCanvas);
@@ -1885,8 +1920,7 @@ function runMissionFrame(timestamp) {
   renderElapsed += deltaTime;
 
   if (renderElapsed >= 1 / 30) {
-    const bounds = canvas.getBoundingClientRect();
-    drawForest(bounds.width, bounds.height);
+    drawCurrentMap();
     renderElapsed = 0;
     checkLevelVictory();
   }
@@ -1956,11 +1990,102 @@ function setupHelpDialog() {
   });
 }
 
+function setupPauseControl() {
+  const button = document.querySelector("#pause-command");
+  const helpDialog = document.querySelector("#help-dialog");
+
+  button.addEventListener("click", () => window.firebreakGame.togglePause());
+  window.addEventListener("keydown", (event) => {
+    if (
+      event.code !== "Space" ||
+      event.repeat ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      helpDialog.open
+    ) {
+      return;
+    }
+
+    const target = event.target instanceof Element ? event.target : null;
+    if (target && target.closest("button, input, textarea, select, [contenteditable='true']")) {
+      return;
+    }
+    if (![GAME_STATES.PLAYING, GAME_STATES.PAUSED].includes(window.firebreakGame.state)) {
+      return;
+    }
+
+    event.preventDefault();
+    window.firebreakGame.togglePause();
+  });
+
+  renderPauseControl();
+}
+
+function renderPauseControl() {
+  const button = document.querySelector("#pause-command");
+  const label = document.querySelector("#pause-command-label");
+  const paused = window.firebreakGame.state === GAME_STATES.PAUSED;
+  const available = [GAME_STATES.PLAYING, GAME_STATES.PAUSED].includes(window.firebreakGame.state);
+  const actionLabel = paused ? "Resume mission" : "Pause mission";
+
+  button.disabled = !available;
+  button.setAttribute("aria-pressed", String(paused));
+  button.setAttribute("aria-label", `${actionLabel} (Space)`);
+  label.textContent = actionLabel;
+}
+
+function setupMapDisplayControls() {
+  const board = document.querySelector("#game-board");
+  const scene = document.querySelector("#map-scene");
+  const modeButtons = Array.from(document.querySelectorAll("[data-map-mode]"));
+  const zoomButtons = Array.from(document.querySelectorAll("[data-map-zoom]"));
+  const zoomLabel = document.querySelector("#map-zoom-level");
+
+  function render() {
+    board.dataset.mapMode = mapDisplayMode;
+    scene.style.setProperty("--map-zoom", String(mapZoomPercent / 100));
+    modeButtons.forEach((button) => {
+      const selected = button.dataset.mapMode === mapDisplayMode;
+      button.classList.toggle("map-tool--selected", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+    zoomLabel.value = `${mapZoomPercent}%`;
+    zoomButtons.forEach((button) => {
+      button.disabled = (button.dataset.mapZoom === "-10" && mapZoomPercent <= 70) ||
+        (button.dataset.mapZoom === "10" && mapZoomPercent >= 130);
+    });
+  }
+
+  modeButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      mapDisplayMode = button.dataset.mapMode;
+      render();
+      drawCurrentMap();
+    });
+  });
+
+  zoomButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const zoomChange = Number(button.dataset.mapZoom);
+      mapZoomPercent = Math.max(70, Math.min(130, mapZoomPercent + zoomChange));
+      render();
+      resizeCanvas();
+    });
+  });
+
+  render();
+}
+
 window.addEventListener("firebreak:statechange", (event) => {
+  renderPauseControl();
   if (event.detail.currentState === GAME_STATES.PLAYING) {
     renderHud();
     renderTutorial();
     startMissionAnimation();
+  } else if (event.detail.currentState === GAME_STATES.PAUSED) {
+    pauseMissionAnimation();
+    renderTutorial();
   } else if (event.detail.currentState === GAME_STATES.START) {
     missionScore = 0;
     tutorialStep = currentLevel === 1 ? "firebreak" : "level2Firebreak";
@@ -1970,3 +2095,5 @@ window.addEventListener("firebreak:statechange", (event) => {
   }
 });
 setupHelpDialog();
+setupMapDisplayControls();
+setupPauseControl();
