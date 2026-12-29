@@ -129,6 +129,15 @@ const SAFE_ZONES = [
   { column: 2, row: 2, columns: 3, rows: 3, label: "SAFE ZONE 01" },
   { column: 19, row: 14, columns: 3, rows: 3, label: "SAFE ZONE 02" },
 ];
+const FIRE_LOCATIONS = [
+  { column: 22, row: 3, intensity: "high" },
+  { column: 22, row: 7, intensity: "medium" },
+];
+const EVACUATION_POINTS = [
+  { column: 3, row: 3, label: "EVAC 01" },
+  { column: 20, row: 15, label: "EVAC 02" },
+];
+const COMMANDER_POSITION = { column: 12, row: 12 };
 
 function createRandom(seed) {
   let value = seed;
@@ -185,7 +194,15 @@ function createForestMap() {
     }
   });
 
-  return { columns: MAP_COLUMNS, rows: MAP_ROWS, cells, safeZones: SAFE_ZONES };
+  return {
+    columns: MAP_COLUMNS,
+    rows: MAP_ROWS,
+    cells,
+    safeZones: SAFE_ZONES,
+    fireLocations: FIRE_LOCATIONS,
+    evacuationPoints: EVACUATION_POINTS,
+    commander: COMMANDER_POSITION,
+  };
 }
 
 function paintRoute(cells, waypoints, type) {
@@ -230,10 +247,14 @@ function drawForest(width, height) {
     });
   });
 
+  drawFireSpread(cellWidth, cellHeight);
   drawTrailNetwork(cellWidth, cellHeight);
   drawFirebreakNetwork(cellWidth, cellHeight);
-  drawSafeZones(cellWidth, cellHeight);
   drawCellGrid(width, height, cellWidth, cellHeight);
+  drawSafeZones(cellWidth, cellHeight);
+  drawFireLocations(cellWidth, cellHeight);
+  drawEvacuationPoints(cellWidth, cellHeight);
+  drawCommander(cellWidth, cellHeight);
 }
 
 function drawCell(cell, x, y, width, height) {
@@ -457,29 +478,146 @@ function drawSafeZones(cellWidth, cellHeight) {
     const width = zone.columns * cellWidth;
     const height = zone.rows * cellHeight;
     const centerX = x + width / 2;
-    const centerY = y + height / 2;
 
     context.strokeStyle = "rgb(158 210 174 / 85%)";
     context.lineWidth = Math.max(1, size * 0.055);
     context.strokeRect(x + 1, y + 1, width - 2, height - 2);
 
-    context.fillStyle = "rgb(20 46 39 / 80%)";
-    context.beginPath();
-    context.arc(centerX, centerY - size * 0.2, size * 0.19, 0, Math.PI * 2);
-    context.fill();
-    context.strokeStyle = "#a6d2a7";
-    context.lineWidth = Math.max(1, size * 0.055);
-    context.beginPath();
-    context.moveTo(centerX - size * 0.1, centerY - size * 0.2);
-    context.lineTo(centerX + size * 0.1, centerY - size * 0.2);
-    context.moveTo(centerX, centerY - size * 0.3);
-    context.lineTo(centerX, centerY - size * 0.1);
-    context.stroke();
-
+    context.fillStyle = "rgb(20 46 39 / 78%)";
+    context.fillRect(centerX - width * 0.43, y + size * 0.15, width * 0.86, size * 0.38);
     context.fillStyle = "#e0ebd0";
     context.font = `700 ${Math.max(5, Math.min(size * 0.25, width * 0.1))}px Segoe UI, sans-serif`;
-    context.fillText(zone.label, centerX, centerY + size * 0.2);
+    context.fillText(zone.label, centerX, y + size * 0.34);
   });
+}
+
+function drawFireSpread(cellWidth, cellHeight) {
+  forestMap.fireLocations.forEach((fire) => {
+    for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
+      for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
+        const column = fire.column + offsetX;
+        const row = fire.row + offsetY;
+        if (row < 0 || row >= forestMap.rows || column < 0 || column >= forestMap.columns) {
+          continue;
+        }
+
+        const distance = Math.abs(offsetX) + Math.abs(offsetY);
+        const opacity = distance === 0 ? 0.24 : distance === 1 ? 0.15 : 0.08;
+        context.fillStyle = `rgb(218 83 43 / ${opacity * 100}%)`;
+        context.fillRect(column * cellWidth, row * cellHeight, cellWidth, cellHeight);
+      }
+    }
+  });
+}
+
+function drawFireLocations(cellWidth, cellHeight) {
+  const size = Math.min(cellWidth, cellHeight);
+
+  forestMap.fireLocations.forEach((fire) => {
+    const centerX = (fire.column + 0.5) * cellWidth;
+    const centerY = (fire.row + 0.5) * cellHeight;
+    const flameSize = size * (fire.intensity === "high" ? 0.55 : 0.45);
+    const glow = context.createRadialGradient(centerX, centerY, size * 0.08, centerX, centerY, size * 1.15);
+    glow.addColorStop(0, "rgb(246 119 51 / 58%)");
+    glow.addColorStop(1, "rgb(246 119 51 / 0%)");
+    context.fillStyle = glow;
+    context.beginPath();
+    context.arc(centerX, centerY, size * 1.15, 0, Math.PI * 2);
+    context.fill();
+
+    context.fillStyle = "#e85d32";
+    context.beginPath();
+    context.moveTo(centerX, centerY + flameSize * 0.55);
+    context.bezierCurveTo(centerX - flameSize * 0.7, centerY + flameSize * 0.08, centerX - flameSize * 0.16, centerY - flameSize * 0.42, centerX, centerY - flameSize * 0.72);
+    context.bezierCurveTo(centerX + flameSize * 0.1, centerY - flameSize * 0.26, centerX + flameSize * 0.72, centerY - flameSize * 0.1, centerX + flameSize * 0.42, centerY + flameSize * 0.48);
+    context.quadraticCurveTo(centerX + flameSize * 0.12, centerY + flameSize * 0.72, centerX, centerY + flameSize * 0.55);
+    context.fill();
+
+    context.fillStyle = "#ffd27a";
+    context.beginPath();
+    context.moveTo(centerX, centerY + flameSize * 0.36);
+    context.quadraticCurveTo(centerX - flameSize * 0.34, centerY + flameSize * 0.02, centerX, centerY - flameSize * 0.3);
+    context.quadraticCurveTo(centerX + flameSize * 0.3, centerY + flameSize * 0.04, centerX, centerY + flameSize * 0.36);
+    context.fill();
+
+    drawFeatureLabel(centerX, centerY - flameSize * 0.95, "FIRE", "#4b251c", "#ffd1a0", size);
+  });
+}
+
+function drawEvacuationPoints(cellWidth, cellHeight) {
+  const size = Math.min(cellWidth, cellHeight);
+
+  forestMap.evacuationPoints.forEach((point) => {
+    const centerX = (point.column + 0.5) * cellWidth;
+    const centerY = (point.row + 0.5) * cellHeight;
+    const radius = size * 0.27;
+
+    context.fillStyle = "rgb(14 32 38 / 88%)";
+    context.strokeStyle = "#8ec9d7";
+    context.lineWidth = Math.max(1, size * 0.06);
+    context.beginPath();
+    context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+
+    context.fillStyle = "#d7f0ef";
+    context.font = `800 ${Math.max(7, size * 0.34)}px Segoe UI, sans-serif`;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText("E", centerX, centerY + 0.5);
+    drawFeatureLabel(centerX, centerY + size * 0.58, point.label, "#15313a", "#c5e8e8", size);
+  });
+}
+
+function drawCommander(cellWidth, cellHeight) {
+  const size = Math.min(cellWidth, cellHeight);
+  const centerX = (forestMap.commander.column + 0.5) * cellWidth;
+  const centerY = (forestMap.commander.row + 0.5) * cellHeight;
+  const unitSize = size * 0.42;
+
+  context.strokeStyle = "rgb(241 198 111 / 82%)";
+  context.lineWidth = Math.max(1, size * 0.045);
+  context.setLineDash([size * 0.1, size * 0.1]);
+  context.beginPath();
+  context.arc(centerX, centerY, unitSize * 1.14, 0, Math.PI * 2);
+  context.stroke();
+  context.setLineDash([]);
+
+  context.fillStyle = "rgb(20 32 25 / 45%)";
+  context.beginPath();
+  context.ellipse(centerX, centerY + unitSize * 0.63, unitSize * 0.68, unitSize * 0.25, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#d6a94f";
+  context.fillRect(centerX - unitSize * 0.28, centerY - unitSize * 0.04, unitSize * 0.56, unitSize * 0.58);
+  context.fillStyle = "#263c2d";
+  context.fillRect(centerX - unitSize * 0.33, centerY + unitSize * 0.42, unitSize * 0.25, unitSize * 0.3);
+  context.fillRect(centerX + unitSize * 0.08, centerY + unitSize * 0.42, unitSize * 0.25, unitSize * 0.3);
+
+  context.fillStyle = "#d5ad84";
+  context.beginPath();
+  context.arc(centerX, centerY - unitSize * 0.3, unitSize * 0.24, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#51663c";
+  context.beginPath();
+  context.ellipse(centerX, centerY - unitSize * 0.39, unitSize * 0.3, unitSize * 0.15, 0, Math.PI, Math.PI * 2);
+  context.fill();
+
+  drawFeatureLabel(centerX, centerY + unitSize * 1.08, "CMD", "#392e1c", "#f4d993", size);
+}
+
+function drawFeatureLabel(centerX, centerY, label, background, foreground, size) {
+  const fontSize = Math.max(5, size * 0.22);
+  const labelWidth = size * (label.length > 7 ? 1.35 : 0.9);
+  const labelHeight = Math.max(8, size * 0.34);
+
+  context.fillStyle = background;
+  context.fillRect(centerX - labelWidth / 2, centerY - labelHeight / 2, labelWidth, labelHeight);
+  context.fillStyle = foreground;
+  context.font = `700 ${fontSize}px Segoe UI, sans-serif`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(label, centerX, centerY);
 }
 
 function drawCellGrid(width, height, cellWidth, cellHeight) {

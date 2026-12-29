@@ -728,9 +728,10 @@ canvas {
 .map-legend {
   min-height: 39px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: clamp(10px, 1.6vw, 22px);
-  padding: 0 13px;
+  padding: 8px 13px;
   border-top: 1px solid #344137;
   color: #9eaaa0;
   font-size: 0.57rem;
@@ -766,6 +767,16 @@ canvas {
 .legend-dot--safe {
   background: #80bd9a;
   box-shadow: 0 0 6px rgb(128 189 154 / 45%);
+}
+
+.legend-dot--evac {
+  background: #82bdd0;
+  box-shadow: 0 0 6px rgb(130 189 208 / 45%);
+}
+
+.legend-dot--commander {
+  background: #f1c66f;
+  box-shadow: 0 0 6px rgb(241 198 111 / 45%);
 }
 
 .legend-cell {
