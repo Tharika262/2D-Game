@@ -38,9 +38,9 @@ const STATE_PRESENTATION = Object.freeze({
     status: "MISSION STAGED",
     eyebrow: "LEVEL 1 · FIELD BASICS",
     title: "Ready for your first deployment?",
-    description: "Learn to place a firebreak and create a safe evacuation route.",
+    description: "Place a firebreak, establish an evacuation route, then contain the wildfire.",
     action: "Start tutorial",
-    hint: "Two simple steps will prepare you for the operation.",
+    hint: "Complete three field objectives to secure Pinewatch.",
   },
   [GAME_STATES.PLAYING]: {
     status: "LIVE MAP",
@@ -138,7 +138,7 @@ class GameStateManager {
         ...presentation,
         eyebrow: "LEVEL 2 · SPLIT FRONT",
         title: "Ready to face both fire fronts?",
-        description: "Place firebreaks and secure both evacuation routes before the fronts converge.",
+        description: "Place a firebreak, secure both evacuation routes, and contain both fire fronts.",
         action: "Deploy to Level 2",
         hint: "Twin Ridge has two active fire lines and a smaller barrier supply.",
       };
@@ -146,11 +146,22 @@ class GameStateManager {
     if (this.state === GAME_STATES.LEVEL_COMPLETE && currentLevel === 1) {
       presentation = {
         ...presentation,
-        eyebrow: "LEVEL 1 COMPLETE",
-        title: "Well done, Commander",
-        description: "Your firebreak and evacuation route protected the field team. Continue to the next operation.",
+        eyebrow: "LEVEL 1 SECURED",
+        title: "Wildfire contained",
+        description: "The fire is out, your evacuation route is safe, and all Level 1 objectives are complete.",
         action: "Next Level",
         hint: "Your score carries forward into Level 2.",
+      };
+    }
+    if (this.state === GAME_STATES.LEVEL_COMPLETE && currentLevel === 2) {
+      presentation = {
+        ...presentation,
+        status: "VICTORY",
+        eyebrow: "MISSION COMPLETE",
+        title: "Wildfire contained",
+        description: "Both evacuation routes are safe and no active fire remains.",
+        action: "Return to briefing",
+        hint: `Final score: ${missionScore} points.`,
       };
     }
     if (this.state === GAME_STATES.GAME_OVER && this.gameOverReason === "time") {
@@ -1274,34 +1285,40 @@ const TOOL_INSTRUCTIONS = Object.freeze({
 });
 const TUTORIAL_COPY = Object.freeze({
   firebreak: {
-    progress: "LEVEL 1 · STEP 1 OF 2",
+    progress: "LEVEL 1 · STEP 1 OF 3",
     title: "Place your first firebreak",
     instruction: "Select Firebreak, then place it on a non-burning grass or forest cell.",
-    marker: "1 / 2",
+    marker: "1 / 3",
   },
   route: {
-    progress: "LEVEL 1 · STEP 2 OF 2",
+    progress: "LEVEL 1 · STEP 2 OF 3",
     title: "Create an evacuation route",
     instruction: "Select Route, tap a marked START point, then tap a Safe Zone.",
-    marker: "2 / 2",
+    marker: "2 / 3",
+  },
+  level1Containment: {
+    progress: "LEVEL 1 · STEP 3 OF 3",
+    title: "Contain the wildfire",
+    instruction: "Use Water Drop to extinguish every active flame. Keep your evacuation route safe.",
+    marker: "3 / 3",
   },
   level2Firebreak: {
-    progress: "LEVEL 2 · STEP 1 OF 2",
+    progress: "LEVEL 2 · STEP 1 OF 3",
     title: "Slow both advancing fronts",
     instruction: "Place a firebreak on a clear grass or forest cell to cut off the spreading fire.",
-    marker: "1 / 2",
+    marker: "1 / 3",
   },
   level2Routes: {
-    progress: "LEVEL 2 · STEP 2 OF 2",
+    progress: "LEVEL 2 · STEP 2 OF 3",
     title: "Secure both evacuation routes",
     instruction: "Connect START 01 and START 02 to safe zones. Keep both routes clear of fire.",
-    marker: "2 / 2",
+    marker: "2 / 3",
   },
-  level2Complete: {
-    progress: "LEVEL 2 · OBJECTIVES SECURED",
-    title: "Both routes are established",
-    instruction: "Continue holding the line. Use water and new firebreaks if either route is threatened.",
-    marker: "2 / 2",
+  level2Containment: {
+    progress: "LEVEL 2 · STEP 3 OF 3",
+    title: "Contain both fire fronts",
+    instruction: "Use Water Drop to extinguish every active flame while keeping both evacuation routes safe.",
+    marker: "3 / 3",
   },
 });
 const TERRAIN_LABELS = Object.freeze({
@@ -1402,7 +1419,7 @@ function advanceTutorial(action) {
   if (tutorialStep === "firebreak" && action === "firebreak") {
     tutorialStep = "route";
   } else if (tutorialStep === "route" && action === "route") {
-    tutorialStep = "complete";
+    tutorialStep = "level1Containment";
   } else if (tutorialStep === "level2Firebreak" && action === "firebreak") {
     tutorialStep = "level2Routes";
   } else if (
@@ -1413,15 +1430,46 @@ function advanceTutorial(action) {
       return route && route.isValid;
     })
   ) {
-    tutorialStep = "level2Complete";
+    tutorialStep = "level2Containment";
   } else {
     return;
   }
-  if (tutorialStep === "complete") {
-    window.firebreakGame.completeLevel();
-    return;
-  }
   renderTutorial();
+  checkLevelVictory();
+}
+
+function checkLevelVictory() {
+  if (window.firebreakGame.state !== GAME_STATES.PLAYING) {
+    return false;
+  }
+
+  const containmentStep = currentLevel === 1 ? "level1Containment" : "level2Containment";
+  if (tutorialStep !== containmentStep) {
+    return false;
+  }
+
+  const hasFirebreak = forestMap.cells.some((row) =>
+    row.some((cell) => cell.playerPlacedFirebreak),
+  );
+  if (!hasFirebreak) {
+    return false;
+  }
+
+  const routesSecured = currentLevel === 1
+    ? Array.from(evacuationRoutes.values()).some((route) => route.isValid)
+    : EVACUATION_STARTS.every((start) => {
+      const route = evacuationRoutes.get(start.id);
+      return route && route.isValid;
+    });
+  const fireContained = forestMap.cells.every((row) =>
+    row.every((cell) => !isCellBurning(cell)),
+  );
+  if (!routesSecured || !fireContained) {
+    return false;
+  }
+
+  window.firebreakGame.completeLevel();
+  return true;
 }
 
 function getCellAtPointer(event) {
@@ -1740,6 +1788,7 @@ function runMissionFrame(timestamp) {
     const bounds = canvas.getBoundingClientRect();
     drawForest(bounds.width, bounds.height);
     renderElapsed = 0;
+    checkLevelVictory();
   }
 
   animationFrameId = window.requestAnimationFrame(runMissionFrame);
