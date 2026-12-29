@@ -106,7 +106,7 @@
         <section class="map-section" aria-labelledby="map-title">
           <div class="map-toolbar">
             <div class="map-toolbar__title">
-              <span class="live-indicator"><span class="status-dot"></span> LIVE MAP</span>
+              <span class="live-indicator"><span class="status-dot"></span> <span id="mission-state-label">MISSION STAGED</span></span>
               <h2 id="map-title">Pinewatch region</h2>
             </div>
             <div class="map-toolbar__tools" aria-label="Map display options">
@@ -127,6 +127,13 @@
             >
               Your browser does not support the HTML5 canvas.
             </canvas>
+            <section class="game-state-screen" id="game-state-screen" aria-labelledby="game-state-title" aria-live="polite">
+              <p class="game-state-screen__eyebrow" id="game-state-eyebrow">MISSION BRIEFING</p>
+              <h2 id="game-state-title">Ready to deploy?</h2>
+              <p class="game-state-screen__description" id="game-state-description">Review the field briefing and response teams, then begin your operation.</p>
+              <button class="game-state-screen__action" id="game-state-action" type="button">Begin mission</button>
+              <p class="game-state-screen__hint">Your command map is ready.</p>
+            </section>
             <div class="map-overlay map-overlay--north" aria-hidden="true"><span>N</span> ↑</div>
             <div class="map-overlay map-overlay--scale" aria-hidden="true"><span></span> 2 km</div>
             <div class="map-alert"><span class="map-alert__icon" aria-hidden="true">!</span><span><strong>Fire front advancing</strong><small>Sector 4 · 1.8 km from power station</small></span></div>

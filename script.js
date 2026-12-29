@@ -1,6 +1,121 @@
 const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
 
+const GAME_STATES = Object.freeze({
+  START: "START",
+  PLAYING: "PLAYING",
+  LEVEL_COMPLETE: "LEVEL-COMPLETE",
+  GAME_OVER: "GAME-OVER",
+});
+
+const ALLOWED_TRANSITIONS = Object.freeze({
+  [GAME_STATES.START]: [GAME_STATES.PLAYING],
+  [GAME_STATES.PLAYING]: [GAME_STATES.LEVEL_COMPLETE, GAME_STATES.GAME_OVER],
+  [GAME_STATES.LEVEL_COMPLETE]: [GAME_STATES.START],
+  [GAME_STATES.GAME_OVER]: [GAME_STATES.START],
+});
+
+const STATE_PRESENTATION = Object.freeze({
+  [GAME_STATES.START]: {
+    status: "MISSION STAGED",
+    eyebrow: "MISSION BRIEFING",
+    title: "Ready to deploy?",
+    description: "Review the field briefing and response teams, then begin your operation.",
+    action: "Begin mission",
+    hint: "Your command map is ready.",
+  },
+  [GAME_STATES.PLAYING]: {
+    status: "LIVE MAP",
+  },
+  [GAME_STATES.LEVEL_COMPLETE]: {
+    status: "OBJECTIVES SECURED",
+    eyebrow: "OPERATION COMPLETE",
+    title: "Sector secured",
+    description: "The operation is complete. Return to the briefing to prepare for another deployment.",
+    action: "Return to briefing",
+    hint: "Your progress has been secured.",
+  },
+  [GAME_STATES.GAME_OVER]: {
+    status: "MISSION FAILED",
+    eyebrow: "OPERATION ENDED",
+    title: "The fire has spread",
+    description: "The response could not contain the fire. Review the field briefing and try again.",
+    action: "Try again",
+    hint: "A new deployment will begin from the briefing.",
+  },
+});
+
+class GameStateManager {
+  constructor() {
+    this.state = GAME_STATES.START;
+    this.stateScreen = document.querySelector("#game-state-screen");
+    this.stateLabel = document.querySelector("#mission-state-label");
+    this.eyebrow = document.querySelector("#game-state-eyebrow");
+    this.title = document.querySelector("#game-state-title");
+    this.description = document.querySelector("#game-state-description");
+    this.action = document.querySelector("#game-state-action");
+    this.hint = this.stateScreen.querySelector(".game-state-screen__hint");
+
+    this.action.addEventListener("click", () => {
+      if (this.state === GAME_STATES.START) {
+        this.start();
+      } else if (this.state === GAME_STATES.LEVEL_COMPLETE || this.state === GAME_STATES.GAME_OVER) {
+        this.reset();
+      }
+    });
+
+    this.renderState();
+  }
+
+  start() {
+    this.transitionTo(GAME_STATES.PLAYING);
+  }
+
+  completeLevel() {
+    this.transitionTo(GAME_STATES.LEVEL_COMPLETE);
+  }
+
+  gameOver() {
+    this.transitionTo(GAME_STATES.GAME_OVER);
+  }
+
+  reset() {
+    this.transitionTo(GAME_STATES.START);
+  }
+
+  transitionTo(nextState) {
+    if (!Object.values(GAME_STATES).includes(nextState)) {
+      throw new Error(`Unknown game state: ${nextState}`);
+    }
+    if (!ALLOWED_TRANSITIONS[this.state].includes(nextState)) {
+      throw new Error(`Cannot transition from ${this.state} to ${nextState}`);
+    }
+
+    const previousState = this.state;
+    this.state = nextState;
+    this.renderState();
+    window.dispatchEvent(new CustomEvent("firebreak:statechange", {
+      detail: { previousState, currentState: nextState },
+    }));
+  }
+
+  renderState() {
+    const presentation = STATE_PRESENTATION[this.state];
+    this.stateLabel.textContent = presentation.status;
+    this.stateScreen.hidden = this.state === GAME_STATES.PLAYING;
+
+    if (this.stateScreen.hidden) {
+      return;
+    }
+
+    this.eyebrow.textContent = presentation.eyebrow;
+    this.title.textContent = presentation.title;
+    this.description.textContent = presentation.description;
+    this.action.textContent = presentation.action;
+    this.hint.textContent = presentation.hint;
+  }
+}
+
 function createRandom(seed) {
   let value = seed;
   return () => {
@@ -277,3 +392,5 @@ function drawGroundDetails(width, height, scale, random) {
 
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
+
+window.firebreakGame = new GameStateManager();

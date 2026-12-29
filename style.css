@@ -499,6 +499,76 @@ h1 {
     linear-gradient(145deg, #263b2d, #2a3d2e 48%, #24382e);
 }
 
+.game-state-screen[hidden] {
+  display: none;
+}
+
+.game-state-screen {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 26px;
+  background: rgb(15 23 17 / 70%);
+  text-align: center;
+  backdrop-filter: blur(2px);
+}
+
+.game-state-screen__eyebrow {
+  margin-bottom: 9px;
+  color: #bad18e;
+  font-size: 0.59rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.game-state-screen h2 {
+  margin-bottom: 8px;
+  color: #f1f3e9;
+  font-size: clamp(1.35rem, 3vw, 1.8rem);
+  letter-spacing: -0.04em;
+}
+
+.game-state-screen__description {
+  max-width: 360px;
+  margin-bottom: 18px;
+  color: #c0cabe;
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+.game-state-screen__action {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid #b4cf83;
+  border-radius: 6px;
+  background: #a6c877;
+  color: #1b281b;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.game-state-screen__action:hover {
+  transform: translateY(-1px);
+  background: #b8d78a;
+}
+
+.game-state-screen__action:focus-visible {
+  outline: 2px solid #e5efcf;
+  outline-offset: 3px;
+}
+
+.game-state-screen__hint {
+  margin: 12px 0 0;
+  color: #9ba99a;
+  font-size: 0.62rem;
+}
+
 .game__board::before,
 .game__board::after {
   position: absolute;
