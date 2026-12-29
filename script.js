@@ -194,15 +194,64 @@ function createForestMap() {
     }
   });
 
+  const reservedFireCells = new Set();
+  const fireLocations = FIRE_LOCATIONS.map((fire) => {
+    const location = findNearestForestCell(cells, fire.column, fire.row, reservedFireCells);
+    reservedFireCells.add(`${location.column},${location.row}`);
+    return { ...fire, ...location };
+  });
+
   return {
     columns: MAP_COLUMNS,
     rows: MAP_ROWS,
     cells,
     safeZones: SAFE_ZONES,
-    fireLocations: FIRE_LOCATIONS,
+    fireLocations,
     evacuationPoints: EVACUATION_POINTS,
     commander: COMMANDER_POSITION,
   };
+}
+
+function findNearestForestCell(cells, targetColumn, targetRow, reservedCells) {
+  const candidates = [];
+
+  cells.forEach((row, rowIndex) => {
+    row.forEach((cell, columnIndex) => {
+      if (cell.type !== CELL_TYPES.FOREST || reservedCells.has(`${columnIndex},${rowIndex}`)) {
+        return;
+      }
+
+      let forestNeighbors = 0;
+      for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
+        for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
+          if (!offsetX && !offsetY) {
+            continue;
+          }
+          const neighbor = cells[rowIndex + offsetY] && cells[rowIndex + offsetY][columnIndex + offsetX];
+          if (neighbor && neighbor.type === CELL_TYPES.FOREST) {
+            forestNeighbors += 1;
+          }
+        }
+      }
+
+      candidates.push({
+        column: columnIndex,
+        row: rowIndex,
+        forestNeighbors,
+        distance: Math.abs(columnIndex - targetColumn) + Math.abs(rowIndex - targetRow),
+      });
+    });
+  });
+
+  if (!candidates.length) {
+    throw new Error("The forest map has no cells that can catch fire.");
+  }
+  candidates.sort((first, second) =>
+    Number(second.forestNeighbors > 0) - Number(first.forestNeighbors > 0) ||
+    first.distance - second.distance ||
+    second.forestNeighbors - first.forestNeighbors,
+  );
+  return { column: candidates[0].column, row: candidates[0].row };
 }
 
 function paintRoute(cells, waypoints, type) {
@@ -224,6 +273,129 @@ function paintRoute(cells, waypoints, type) {
 }
 
 const forestMap = createForestMap();
+
+class WildfireSimulation {
+  constructor(map) {
+    this.map = map;
+    this.spreadInterval = 3.5;
+    this.burnDuration = 18;
+    this.maxFireCells = 48;
+    this.random = createRandom(7391);
+    this.elapsed = 0;
+    this.spreadElapsed = 0;
+    this.totalIgnited = 0;
+    this.reset();
+  }
+
+  reset() {
+    this.map.cells.forEach((row) => {
+      row.forEach((cell) => {
+        delete cell.fire;
+      });
+    });
+    this.random = createRandom(7391);
+    this.elapsed = 0;
+    this.spreadElapsed = 0;
+    this.totalIgnited = 0;
+
+    this.map.fireLocations.forEach((fire) => this.ignite(fire.column, fire.row, true, fire.intensity));
+  }
+
+  update(deltaTime) {
+    this.elapsed += deltaTime;
+    this.map.cells.forEach((row) => {
+      row.forEach((cell) => {
+        if (cell.fire && cell.fire.status === "burning") {
+          cell.fire.age += deltaTime;
+          if (cell.fire.age >= this.burnDuration) {
+            cell.fire.status = "burned";
+          }
+        }
+      });
+    });
+
+    this.spreadElapsed += deltaTime;
+    while (this.spreadElapsed >= this.spreadInterval) {
+      this.spreadElapsed -= this.spreadInterval;
+      this.spreadToNearbyCells();
+    }
+  }
+
+  ignite(column, row, isOrigin = false, intensity = "medium") {
+    const cell = this.map.cells[row] && this.map.cells[row][column];
+    if (!cell) {
+      throw new RangeError(`Fire cell is outside the map: ${column}, ${row}`);
+    }
+    if (cell.type !== CELL_TYPES.FOREST) {
+      throw new Error(`Fire can only spread to forest cells: ${column}, ${row}`);
+    }
+    if (cell.fire || this.totalIgnited >= this.maxFireCells) {
+      return false;
+    }
+
+    cell.fire = {
+      status: "burning",
+      age: 0,
+      flicker: this.random() * Math.PI * 2,
+      isOrigin,
+      intensity,
+    };
+    this.totalIgnited += 1;
+    return true;
+  }
+
+  spreadToNearbyCells() {
+    if (this.totalIgnited >= this.maxFireCells) {
+      return;
+    }
+
+    const sources = [];
+    this.map.cells.forEach((row, rowIndex) => {
+      row.forEach((cell, columnIndex) => {
+        if (cell.fire && cell.fire.status === "burning") {
+          sources.push({ column: columnIndex, row: rowIndex });
+        }
+      });
+    });
+
+    const neighbors = [
+      [-1, -1], [0, -1], [1, -1],
+      [-1, 0], [1, 0],
+      [-1, 1], [0, 1], [1, 1],
+    ];
+    const targets = [];
+    const scheduled = new Set();
+
+    for (const source of sources) {
+      if (targets.length >= 2 || this.totalIgnited + targets.length >= this.maxFireCells) {
+        break;
+      }
+
+      const candidates = neighbors
+        .map(([offsetX, offsetY]) => ({
+          column: source.column + offsetX,
+          row: source.row + offsetY,
+        }))
+        .filter(({ column, row }) => {
+          const cell = this.map.cells[row] && this.map.cells[row][column];
+          return cell &&
+            cell.type === CELL_TYPES.FOREST &&
+            !cell.fire &&
+            !scheduled.has(`${column},${row}`);
+        });
+
+      if (candidates.length && this.random() < 0.68) {
+        const target = candidates[Math.floor(this.random() * candidates.length)];
+        scheduled.add(`${target.column},${target.row}`);
+        targets.push(target);
+      }
+    }
+
+    targets.forEach(({ column, row }) => this.ignite(column, row));
+  }
+}
+
+const wildfire = new WildfireSimulation(forestMap);
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
@@ -252,9 +424,9 @@ function drawForest(width, height) {
   drawFirebreakNetwork(cellWidth, cellHeight);
   drawCellGrid(width, height, cellWidth, cellHeight);
   drawSafeZones(cellWidth, cellHeight);
-  drawFireLocations(cellWidth, cellHeight);
   drawEvacuationPoints(cellWidth, cellHeight);
   drawCommander(cellWidth, cellHeight);
+  drawBurningCells(cellWidth, cellHeight);
 }
 
 function drawCell(cell, x, y, width, height) {
@@ -492,55 +664,83 @@ function drawSafeZones(cellWidth, cellHeight) {
 }
 
 function drawFireSpread(cellWidth, cellHeight) {
-  forestMap.fireLocations.forEach((fire) => {
-    for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
-      for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
-        const column = fire.column + offsetX;
-        const row = fire.row + offsetY;
-        if (row < 0 || row >= forestMap.rows || column < 0 || column >= forestMap.columns) {
-          continue;
-        }
-
-        const distance = Math.abs(offsetX) + Math.abs(offsetY);
-        const opacity = distance === 0 ? 0.24 : distance === 1 ? 0.15 : 0.08;
-        context.fillStyle = `rgb(218 83 43 / ${opacity * 100}%)`;
-        context.fillRect(column * cellWidth, row * cellHeight, cellWidth, cellHeight);
+  forestMap.cells.forEach((row, rowIndex) => {
+    row.forEach((cell, columnIndex) => {
+      if (!cell.fire) {
+        return;
       }
-    }
+
+      const x = columnIndex * cellWidth;
+      const y = rowIndex * cellHeight;
+      if (cell.fire.status === "burned") {
+        context.fillStyle = "rgb(45 39 31 / 72%)";
+        context.fillRect(x, y, cellWidth, cellHeight);
+        return;
+      }
+
+      context.fillStyle = "rgb(218 83 43 / 23%)";
+      context.fillRect(x, y, cellWidth, cellHeight);
+
+      for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
+        for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
+          const neighbor = forestMap.cells[rowIndex + offsetY] &&
+            forestMap.cells[rowIndex + offsetY][columnIndex + offsetX];
+          if (!neighbor || neighbor.type !== CELL_TYPES.FOREST || neighbor.fire) {
+            continue;
+          }
+          context.fillStyle = "rgb(232 107 48 / 7%)";
+          context.fillRect(
+            (columnIndex + offsetX) * cellWidth,
+            (rowIndex + offsetY) * cellHeight,
+            cellWidth,
+            cellHeight,
+          );
+        }
+      }
+    });
   });
 }
 
-function drawFireLocations(cellWidth, cellHeight) {
+function drawBurningCells(cellWidth, cellHeight) {
   const size = Math.min(cellWidth, cellHeight);
 
-  forestMap.fireLocations.forEach((fire) => {
-    const centerX = (fire.column + 0.5) * cellWidth;
-    const centerY = (fire.row + 0.5) * cellHeight;
-    const flameSize = size * (fire.intensity === "high" ? 0.55 : 0.45);
-    const glow = context.createRadialGradient(centerX, centerY, size * 0.08, centerX, centerY, size * 1.15);
-    glow.addColorStop(0, "rgb(246 119 51 / 58%)");
-    glow.addColorStop(1, "rgb(246 119 51 / 0%)");
-    context.fillStyle = glow;
-    context.beginPath();
-    context.arc(centerX, centerY, size * 1.15, 0, Math.PI * 2);
-    context.fill();
+  forestMap.cells.forEach((row, rowIndex) => {
+    row.forEach((cell, columnIndex) => {
+      if (!cell.fire || cell.fire.status !== "burning") {
+        return;
+      }
 
-    context.fillStyle = "#e85d32";
-    context.beginPath();
-    context.moveTo(centerX, centerY + flameSize * 0.55);
-    context.bezierCurveTo(centerX - flameSize * 0.7, centerY + flameSize * 0.08, centerX - flameSize * 0.16, centerY - flameSize * 0.42, centerX, centerY - flameSize * 0.72);
-    context.bezierCurveTo(centerX + flameSize * 0.1, centerY - flameSize * 0.26, centerX + flameSize * 0.72, centerY - flameSize * 0.1, centerX + flameSize * 0.42, centerY + flameSize * 0.48);
-    context.quadraticCurveTo(centerX + flameSize * 0.12, centerY + flameSize * 0.72, centerX, centerY + flameSize * 0.55);
-    context.fill();
+      const centerX = (columnIndex + 0.5) * cellWidth;
+      const centerY = (rowIndex + 0.5) * cellHeight;
+      const pulse = Math.sin(wildfire.elapsed * 8 + cell.fire.flicker);
+      const flameSize = size * (cell.fire.intensity === "high" ? 0.55 : 0.45) * (1 + pulse * 0.1);
+      const glow = context.createRadialGradient(centerX, centerY, size * 0.08, centerX, centerY, size * 1.05);
+      glow.addColorStop(0, "rgb(246 119 51 / 58%)");
+      glow.addColorStop(1, "rgb(246 119 51 / 0%)");
+      context.fillStyle = glow;
+      context.beginPath();
+      context.arc(centerX, centerY, size * 1.05, 0, Math.PI * 2);
+      context.fill();
 
-    context.fillStyle = "#ffd27a";
-    context.beginPath();
-    context.moveTo(centerX, centerY + flameSize * 0.36);
-    context.quadraticCurveTo(centerX - flameSize * 0.34, centerY + flameSize * 0.02, centerX, centerY - flameSize * 0.3);
-    context.quadraticCurveTo(centerX + flameSize * 0.3, centerY + flameSize * 0.04, centerX, centerY + flameSize * 0.36);
-    context.fill();
+      context.fillStyle = "#e85d32";
+      context.beginPath();
+      context.moveTo(centerX, centerY + flameSize * 0.55);
+      context.bezierCurveTo(centerX - flameSize * 0.7, centerY + flameSize * 0.08, centerX - flameSize * 0.16, centerY - flameSize * (0.42 + pulse * 0.05), centerX, centerY - flameSize * 0.72);
+      context.bezierCurveTo(centerX + flameSize * 0.1, centerY - flameSize * 0.26, centerX + flameSize * 0.72, centerY - flameSize * 0.1, centerX + flameSize * 0.42, centerY + flameSize * 0.48);
+      context.quadraticCurveTo(centerX + flameSize * 0.12, centerY + flameSize * 0.72, centerX, centerY + flameSize * 0.55);
+      context.fill();
 
-    drawFeatureLabel(centerX, centerY - flameSize * 0.95, "FIRE", "#4b251c", "#ffd1a0", size);
+      context.fillStyle = "#ffd27a";
+      context.beginPath();
+      context.moveTo(centerX, centerY + flameSize * 0.36);
+      context.quadraticCurveTo(centerX - flameSize * 0.34, centerY + flameSize * 0.02, centerX, centerY - flameSize * 0.3);
+      context.quadraticCurveTo(centerX + flameSize * 0.3, centerY + flameSize * 0.04, centerX, centerY + flameSize * 0.36);
+      context.fill();
+
+      if (cell.fire.isOrigin) {
+        drawFeatureLabel(centerX, centerY - flameSize * 0.95, "FIRE", "#4b251c", "#ffd1a0", size);
+      }
+    });
   });
 }
 
@@ -643,3 +843,45 @@ resizeCanvas();
 
 window.firebreakGame = new GameStateManager();
 window.firebreakMap = forestMap;
+window.firebreakWildfire = wildfire;
+
+let animationFrameId = null;
+let previousFrameTime = 0;
+let renderElapsed = 0;
+
+function runMissionFrame(timestamp) {
+  if (window.firebreakGame.state !== GAME_STATES.PLAYING) {
+    animationFrameId = null;
+    previousFrameTime = 0;
+    renderElapsed = 0;
+    return;
+  }
+
+  const deltaTime = previousFrameTime === 0 ? 0 : Math.min((timestamp - previousFrameTime) / 1000, 0.1);
+  previousFrameTime = timestamp;
+  wildfire.update(deltaTime);
+  renderElapsed += deltaTime;
+
+  if (renderElapsed >= 1 / 24) {
+    const bounds = canvas.getBoundingClientRect();
+    drawForest(bounds.width, bounds.height);
+    renderElapsed = 0;
+  }
+
+  animationFrameId = window.requestAnimationFrame(runMissionFrame);
+}
+
+function startMissionAnimation() {
+  if (animationFrameId === null) {
+    animationFrameId = window.requestAnimationFrame(runMissionFrame);
+  }
+}
+
+window.addEventListener("firebreak:statechange", (event) => {
+  if (event.detail.currentState === GAME_STATES.PLAYING) {
+    startMissionAnimation();
+  } else if (event.detail.currentState === GAME_STATES.START) {
+    wildfire.reset();
+    resizeCanvas();
+  }
+});
