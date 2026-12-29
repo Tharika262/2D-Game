@@ -29,7 +29,7 @@ const GAME_STATES = Object.freeze({
 const ALLOWED_TRANSITIONS = Object.freeze({
   [GAME_STATES.START]: [GAME_STATES.PLAYING],
   [GAME_STATES.PLAYING]: [GAME_STATES.LEVEL_COMPLETE, GAME_STATES.GAME_OVER],
-  [GAME_STATES.LEVEL_COMPLETE]: [GAME_STATES.START],
+  [GAME_STATES.LEVEL_COMPLETE]: [GAME_STATES.START, GAME_STATES.PLAYING],
   [GAME_STATES.GAME_OVER]: [GAME_STATES.START],
 });
 
@@ -77,6 +77,8 @@ class GameStateManager {
     this.action.addEventListener("click", () => {
       if (this.state === GAME_STATES.START) {
         this.start();
+      } else if (this.state === GAME_STATES.LEVEL_COMPLETE && currentLevel === 1) {
+        this.startNextLevel();
       } else if (this.state === GAME_STATES.LEVEL_COMPLETE || this.state === GAME_STATES.GAME_OVER) {
         this.reset();
       }
@@ -91,6 +93,17 @@ class GameStateManager {
 
   completeLevel() {
     this.transitionTo(GAME_STATES.LEVEL_COMPLETE);
+  }
+
+  startNextLevel() {
+    if (this.state !== GAME_STATES.LEVEL_COMPLETE || currentLevel !== 1) {
+      throw new Error("The next level is only available after completing Level 1.");
+    }
+
+    tutorialStep = "level2Firebreak";
+    currentLevel = 2;
+    this.transitionTo(GAME_STATES.PLAYING);
+    loadLevel(currentLevel);
   }
 
   gameOver(reason = "fire") {
@@ -128,6 +141,16 @@ class GameStateManager {
         description: "Place firebreaks and secure both evacuation routes before the fronts converge.",
         action: "Deploy to Level 2",
         hint: "Twin Ridge has two active fire lines and a smaller barrier supply.",
+      };
+    }
+    if (this.state === GAME_STATES.LEVEL_COMPLETE && currentLevel === 1) {
+      presentation = {
+        ...presentation,
+        eyebrow: "LEVEL 1 COMPLETE",
+        title: "Well done, Commander",
+        description: "Your firebreak and evacuation route protected the field team. Continue to the next operation.",
+        action: "Next Level",
+        hint: "Your score carries forward into Level 2.",
       };
     }
     if (this.state === GAME_STATES.GAME_OVER && this.gameOverReason === "time") {
@@ -1262,12 +1285,6 @@ const TUTORIAL_COPY = Object.freeze({
     instruction: "Select Route, tap a marked START point, then tap a Safe Zone.",
     marker: "2 / 2",
   },
-  complete: {
-    progress: "LEVEL 1 · TUTORIAL COMPLETE",
-    title: "Good work, Commander",
-    instruction: "Your firebreak and evacuation route are ready. Continue protecting the region.",
-    marker: "2 / 2",
-  },
   level2Firebreak: {
     progress: "LEVEL 2 · STEP 1 OF 2",
     title: "Slow both advancing fronts",
@@ -1321,17 +1338,6 @@ function setupMapInteractions() {
     });
   });
 
-  document.querySelector("#level-advance-action").addEventListener("click", () => {
-    if (window.firebreakGame.state !== GAME_STATES.PLAYING || tutorialStep !== "complete") {
-      status.textContent = "Complete the Level 1 tutorial before deploying to Level 2.";
-      status.dataset.feedback = "warning";
-      return;
-    }
-
-    tutorialStep = "level2Firebreak";
-    loadLevel(2);
-  });
-
   board.addEventListener("click", (event) => {
     if (
       window.firebreakGame.state !== GAME_STATES.PLAYING ||
@@ -1379,7 +1385,6 @@ function setupMapInteractions() {
 
 function renderTutorial() {
   const card = document.querySelector("#tutorial-card");
-  const levelAdvanceAction = document.querySelector("#level-advance-action");
   if (window.firebreakGame.state !== GAME_STATES.PLAYING) {
     card.hidden = true;
     return;
@@ -1387,7 +1392,6 @@ function renderTutorial() {
 
   const copy = TUTORIAL_COPY[tutorialStep];
   card.hidden = false;
-  levelAdvanceAction.hidden = !(currentLevel === 1 && tutorialStep === "complete");
   document.querySelector("#tutorial-progress").textContent = copy.progress;
   document.querySelector("#tutorial-title").textContent = copy.title;
   document.querySelector("#tutorial-instruction").textContent = copy.instruction;
@@ -1411,6 +1415,10 @@ function advanceTutorial(action) {
   ) {
     tutorialStep = "level2Complete";
   } else {
+    return;
+  }
+  if (tutorialStep === "complete") {
+    window.firebreakGame.completeLevel();
     return;
   }
   renderTutorial();
