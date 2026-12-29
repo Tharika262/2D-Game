@@ -10,23 +10,177 @@
   </head>
   <body>
     <main class="game">
-      <header class="game__header">
-        <div>
-          <p class="game__eyebrow">Wildfire response</p>
-          <h1>Firebreak Commander</h1>
+      <header class="topbar">
+        <div class="brand" aria-label="Firebreak Commander">
+          <span class="brand__mark" aria-hidden="true">FC</span>
+          <span class="brand__name">Firebreak <strong>Commander</strong></span>
         </div>
-        <p class="game__status">Command center ready</p>
+        <div class="topbar__mission">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>Operation Pinewatch</span>
+          <span class="topbar__separator">/</span>
+          <span class="muted">Live command</span>
+        </div>
+        <div class="topbar__right">
+          <span class="weather"><span aria-hidden="true">☀</span> 29°C <span class="muted">NW 12 km/h</span></span>
+          <span class="commander"><span class="commander__avatar">JD</span> J. Dawson</span>
+        </div>
       </header>
 
-      <section class="game__board" aria-label="Game board">
-        <canvas
-          id="game-canvas"
-          aria-label="Firebreak Commander game area"
-          role="img"
-        >
-          Your browser does not support the HTML5 canvas.
-        </canvas>
+      <section class="mission-heading" aria-labelledby="game-title">
+        <div>
+          <p class="eyebrow">NORTHERN DISTRICT <span class="eyebrow__divider">/</span> DAY 04, 14:32</p>
+          <h1 id="game-title">Firebreak Commander</h1>
+          <p class="mission-heading__subtitle">Coordinate your crews. Protect what matters.</p>
+        </div>
+        <div class="mission-heading__stats" aria-label="Mission status">
+          <div class="stat">
+            <span class="stat__label">THREAT LEVEL</span>
+            <span class="stat__value stat__value--warning"><span class="status-dot status-dot--warning"></span> Elevated</span>
+          </div>
+          <div class="stat">
+            <span class="stat__label">AREA AFFECTED</span>
+            <span class="stat__value">1,284 <small>ha</small></span>
+          </div>
+          <div class="stat">
+            <span class="stat__label">WIND SHIFT</span>
+            <span class="stat__value">In 02:45 <small>min</small></span>
+          </div>
+        </div>
       </section>
+
+      <section class="command-layout" aria-label="Mission command screen">
+        <aside class="panel mission-panel" aria-labelledby="mission-panel-title">
+          <div class="panel__heading">
+            <div>
+              <p class="eyebrow">FIELD BRIEFING</p>
+              <h2 id="mission-panel-title">Mission objectives</h2>
+            </div>
+            <span class="panel__index">01</span>
+          </div>
+
+          <div class="objective">
+            <span class="objective__check" aria-hidden="true">✓</span>
+            <span><strong>Evacuate Pine Ridge</strong><small>1,240 residents · Complete</small></span>
+            <span class="objective__complete">DONE</span>
+          </div>
+          <div class="objective objective--active">
+            <span class="objective__number">02</span>
+            <span><strong>Protect the power station</strong><small>Priority asset · In progress</small></span>
+          </div>
+          <div class="objective">
+            <span class="objective__number">03</span>
+            <span><strong>Hold the eastern line</strong><small>Prevent spread to Cedar Valley</small></span>
+          </div>
+
+          <div class="panel__divider"></div>
+          <div class="panel__heading panel__heading--compact">
+            <div>
+              <p class="eyebrow">AVAILABLE UNITS</p>
+              <h2>Response teams</h2>
+            </div>
+            <span class="unit-count">4 / 6</span>
+          </div>
+          <div class="unit-row">
+            <span class="unit-icon unit-icon--engine" aria-hidden="true">E</span>
+            <span><strong>Engine crew</strong><small>North access road</small></span>
+            <span class="unit-ready">READY</span>
+          </div>
+          <div class="unit-row">
+            <span class="unit-icon unit-icon--crew" aria-hidden="true">C</span>
+            <span><strong>Ground crew</strong><small>Holding eastern line</small></span>
+            <span class="unit-deployed">DEPLOYED</span>
+          </div>
+          <div class="unit-row">
+            <span class="unit-icon unit-icon--air" aria-hidden="true">A</span>
+            <span><strong>Air support</strong><small>Refill point · Lake Juniper</small></span>
+            <span class="unit-ready">READY</span>
+          </div>
+          <div class="unit-row">
+            <span class="unit-icon unit-icon--dozer" aria-hidden="true">D</span>
+            <span><strong>Dozer team</strong><small>Awaiting assignment</small></span>
+            <span class="unit-ready">READY</span>
+          </div>
+        </aside>
+
+        <section class="map-section" aria-labelledby="map-title">
+          <div class="map-toolbar">
+            <div class="map-toolbar__title">
+              <span class="live-indicator"><span class="status-dot"></span> LIVE MAP</span>
+              <h2 id="map-title">Pinewatch region</h2>
+            </div>
+            <div class="map-toolbar__tools" aria-label="Map display options">
+              <span class="map-tool map-tool--selected">TACTICAL</span>
+              <span class="map-tool">TERRAIN</span>
+              <span class="map-zoom" aria-label="Map zoom level">− <span>100%</span> +</span>
+            </div>
+          </div>
+
+          <div class="game__board">
+            <div class="map-grid" aria-hidden="true"></div>
+            <div class="map-coordinates map-coordinates--top" aria-hidden="true"><span>42°18'N</span><span>42°20'N</span><span>42°22'N</span><span>42°24'N</span></div>
+            <div class="map-coordinates map-coordinates--side" aria-hidden="true"><span>121°42'W</span><span>121°44'W</span><span>121°46'W</span></div>
+            <canvas
+              id="game-canvas"
+              aria-label="Firebreak Commander tactical map"
+              role="img"
+            >
+              Your browser does not support the HTML5 canvas.
+            </canvas>
+            <div class="map-overlay map-overlay--north" aria-hidden="true"><span>N</span> ↑</div>
+            <div class="map-overlay map-overlay--scale" aria-hidden="true"><span></span> 2 km</div>
+            <div class="map-alert"><span class="map-alert__icon" aria-hidden="true">!</span><span><strong>Fire front advancing</strong><small>Sector 4 · 1.8 km from power station</small></span></div>
+            <div class="map-overlay map-overlay--layers">◈ <span>LAYERS</span></div>
+          </div>
+
+          <div class="map-legend" aria-label="Map legend">
+            <span><i class="legend-dot legend-dot--fire"></i> Active fire</span>
+            <span><i class="legend-line legend-line--break"></i> Firebreak</span>
+            <span><i class="legend-dot legend-dot--crew"></i> Response unit</span>
+            <span><i class="legend-dot legend-dot--asset"></i> Protected asset</span>
+            <span class="map-legend__updated">UPDATED 14:32:18</span>
+          </div>
+        </section>
+
+        <aside class="panel intel-panel" aria-labelledby="intel-title">
+          <div class="panel__heading">
+            <div>
+              <p class="eyebrow">SITUATION REPORT</p>
+              <h2 id="intel-title">Field intelligence</h2>
+            </div>
+            <span class="intel-live">LIVE</span>
+          </div>
+
+          <article class="intel-card intel-card--urgent">
+            <div class="intel-card__meta"><span>SECTOR 4 · FIRE BEHAVIOR</span><time>14:31</time></div>
+            <h3>Fire front accelerating</h3>
+            <p>Wind gusts pushing the eastern flank toward the power station.</p>
+            <span class="intel-card__tag">HIGH PRIORITY</span>
+          </article>
+          <article class="intel-card">
+            <div class="intel-card__meta"><span>SECTOR 2 · CREW UPDATE</span><time>14:27</time></div>
+            <h3>Line holding at Cedar Ridge</h3>
+            <p>Ground crews report stable conditions along the northern boundary.</p>
+            <span class="intel-card__tag intel-card__tag--normal">SITUATIONAL</span>
+          </article>
+          <article class="intel-card">
+            <div class="intel-card__meta"><span>LOGISTICS · AIR SUPPORT</span><time>14:19</time></div>
+            <h3>Aircraft ready for dispatch</h3>
+            <p>Two water drops available. Refill confirmed at Lake Juniper.</p>
+            <span class="intel-card__tag intel-card__tag--normal">RESOURCE UPDATE</span>
+          </article>
+
+          <div class="resource-strip">
+            <div><span class="resource-strip__icon" aria-hidden="true">▰</span><span><small>WATER RESERVE</small><strong>78%</strong></span></div>
+            <div class="resource-bar"><span></span></div>
+          </div>
+        </aside>
+      </section>
+
+      <footer class="command-footer">
+        <div class="command-footer__hint"><span class="keyboard-key">SPACE</span> Pause command <span class="footer-divider">·</span> Select a unit to issue orders</div>
+        <div class="command-footer__right"><span>MISSION TIME</span><strong>00:18:42</strong><span class="footer-divider">·</span><span class="connection"><i></i> ALL SYSTEMS NOMINAL</span></div>
+      </footer>
     </main>
   </body>
 </html>
