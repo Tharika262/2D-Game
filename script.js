@@ -3,6 +3,8 @@ const context = canvas.getContext("2d");
 let selectedTool = "inspect";
 let selectedCell = null;
 let hoveredCell = null;
+const INITIAL_FIREBREAK_RESOURCES = 12;
+let availableFirebreakResources = INITIAL_FIREBREAK_RESOURCES;
 
 const GAME_STATES = Object.freeze({
   START: "START",
@@ -917,8 +919,9 @@ function drawCellIndicators(cellWidth, cellHeight) {
     let fill = "rgb(226 238 205 / 8%)";
     let outline = "rgb(224 234 203 / 78%)";
     if (selectedTool === "firebreak") {
-      fill = canPlaceFirebreak(cell) ? "rgb(210 194 113 / 14%)" : "rgb(224 109 91 / 13%)";
-      outline = canPlaceFirebreak(cell) ? "#e7d082" : "#e58b78";
+      const canPlace = availableFirebreakResources > 0 && canPlaceFirebreak(cell);
+      fill = canPlace ? "rgb(210 194 113 / 14%)" : "rgb(224 109 91 / 13%)";
+      outline = canPlace ? "#e7d082" : "#e58b78";
     } else if (selectedTool === "water") {
       const canWater = cell.fire && cell.fire.status === "burning";
       fill = canWater ? "rgb(118 193 211 / 16%)" : "rgb(224 109 91 / 13%)";
@@ -975,6 +978,7 @@ function setupMapInteractions() {
   const board = document.querySelector(".game__board");
   const status = document.querySelector("#map-interaction-status");
   const buttons = Array.from(document.querySelectorAll("[data-map-tool]"));
+  renderFirebreakStock();
 
   buttons.forEach((button) => {
     button.addEventListener("click", () => {
@@ -988,7 +992,8 @@ function setupMapInteractions() {
         toolButton.setAttribute("aria-pressed", String(toolButton === button));
       });
       const startHint = window.firebreakGame.state === GAME_STATES.PLAYING ? "" : " Start the mission to interact.";
-      status.textContent = `${TOOL_LABELS[tool]} selected · ${TOOL_INSTRUCTIONS[tool]}${startHint}`;
+      const resourceHint = tool === "firebreak" ? ` ${availableFirebreakResources} barriers available.` : "";
+      status.textContent = `${TOOL_LABELS[tool]} selected ·${resourceHint} ${TOOL_INSTRUCTIONS[tool]}${startHint}`;
       status.dataset.feedback = "info";
       drawCurrentMap();
     });
@@ -1085,11 +1090,18 @@ function applySelectedTool(cell, position, status) {
       status.dataset.feedback = "warning";
       return;
     }
+    if (availableFirebreakResources <= 0) {
+      status.textContent = "No firebreak barriers remain. Choose another tool or start a new mission.";
+      status.dataset.feedback = "warning";
+      return;
+    }
 
     cell.type = CELL_TYPES.FIREBREAK;
     cell.playerPlacedFirebreak = true;
     delete cell.fire;
-    status.textContent = `Firebreak barrier placed at ${cellName}.`;
+    availableFirebreakResources -= 1;
+    renderFirebreakStock();
+    status.textContent = `Firebreak barrier placed at ${cellName} · ${availableFirebreakResources} remaining.`;
     status.dataset.feedback = "success";
     return;
   }
@@ -1106,6 +1118,13 @@ function applySelectedTool(cell, position, status) {
     status.textContent = `Water drop deployed · Fire extinguished at ${cellName}.`;
     status.dataset.feedback = "success";
   }
+}
+
+function renderFirebreakStock() {
+  const count = document.querySelector("#firebreak-stock-count");
+  const button = document.querySelector('[data-map-tool="firebreak"]');
+  count.textContent = String(availableFirebreakResources);
+  button.setAttribute("aria-label", `Firebreak tool, ${availableFirebreakResources} barriers available`);
 }
 
 function canPlaceFirebreak(cell) {
@@ -1172,6 +1191,8 @@ window.addEventListener("firebreak:statechange", (event) => {
         }
       });
     });
+    availableFirebreakResources = INITIAL_FIREBREAK_RESOURCES;
+    renderFirebreakStock();
     wildfire.reset();
     selectedCell = null;
     hoveredCell = null;

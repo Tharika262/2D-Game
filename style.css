@@ -589,6 +589,26 @@ h1 {
   font-size: 0.52rem;
 }
 
+.map-command-tool__stock {
+  min-width: 23px;
+  height: 23px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #786a43;
+  border-radius: 5px;
+  background: #393525;
+  color: #f0d789;
+  font-size: 0.64rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-command-tool[aria-pressed="true"] .map-command-tool__stock {
+  border-color: #aa9258;
+  background: #493f2b;
+}
+
 .map-interaction-status {
   max-width: 205px;
   margin: 0;
@@ -1264,6 +1284,35 @@ canvas {
 
   .map-toolbar__tools {
     width: 100%;
+  }
+
+  .map-tool-palette {
+    width: 100%;
+    gap: 4px;
+  }
+
+  .map-command-tool {
+    min-width: 0;
+    min-height: 34px;
+    flex: 1;
+    justify-content: center;
+    gap: 3px;
+    padding: 4px 3px;
+  }
+
+  .map-command-tool__icon,
+  .map-command-tool__stock {
+    width: 19px;
+    min-width: 19px;
+    height: 19px;
+  }
+
+  .map-command-tool__copy strong {
+    font-size: 0.56rem;
+  }
+
+  .map-command-tool__copy small {
+    display: none;
   }
 
   .map-zoom {
