@@ -451,11 +451,11 @@ function drawForest(width, height) {
   drawCellGrid(width, height, cellWidth, cellHeight);
   drawPlacedFirebreaks(cellWidth, cellHeight);
   drawSafeZones(cellWidth, cellHeight);
+  drawBurningCells(cellWidth, cellHeight);
   drawEvacuationRoutes(cellWidth, cellHeight);
   drawEvacuationStarts(cellWidth, cellHeight);
   drawEvacuationPoints(cellWidth, cellHeight);
   drawCommander(cellWidth, cellHeight);
-  drawBurningCells(cellWidth, cellHeight);
   drawCellIndicators(cellWidth, cellHeight);
 }
 
@@ -854,40 +854,71 @@ function drawEvacuationPoints(cellWidth, cellHeight) {
 
 function drawEvacuationRoutes(cellWidth, cellHeight) {
   const size = Math.min(cellWidth, cellHeight);
+  const status = document.querySelector("#map-interaction-status");
 
   evacuationRoutes.forEach((route) => {
     const start = EVACUATION_STARTS.find((point) => point.id === route.startId);
-    const zone = forestMap.safeZones[route.safeZoneIndex];
-    if (!start || !zone) {
+    if (!start || !route.path.length) {
       return;
     }
 
-    const startX = (start.column + 0.5) * cellWidth;
-    const startY = (start.row + 0.5) * cellHeight;
-    const destinationX = (zone.column + zone.columns / 2) * cellWidth;
-    const destinationY = (zone.row + zone.rows / 2) * cellHeight;
-    const angle = Math.atan2(destinationY - startY, destinationX - startX);
+    const isSafe = route.path.every(({ column, row }) =>
+      !isCellBurning(forestMap.cells[row][column]),
+    );
+    if (isSafe !== route.isValid) {
+      route.isValid = isSafe;
+      const zone = forestMap.safeZones[route.safeZoneIndex];
+      status.textContent = isSafe
+        ? `Route clear again · ${start.label} → ${zone.label}.`
+        : `Route at risk · Fire reached ${start.label} → ${zone.label}.`;
+      status.dataset.feedback = isSafe ? "success" : "warning";
+    }
+
+    const routeColor = route.isValid ? "#a7f2cb" : "#ff716e";
+    const pathStart = route.path[0];
+    const pathEnd = route.path[route.path.length - 1];
+    const previousCell = route.path[route.path.length - 2] || pathStart;
+    const destinationX = (pathEnd.column + 0.5) * cellWidth;
+    const destinationY = (pathEnd.row + 0.5) * cellHeight;
+    const previousX = (previousCell.column + 0.5) * cellWidth;
+    const previousY = (previousCell.row + 0.5) * cellHeight;
+    const angle = Math.atan2(destinationY - previousY, destinationX - previousX);
     const arrowSize = size * 0.28;
 
     context.lineCap = "round";
+    context.lineJoin = "round";
     context.beginPath();
-    context.moveTo(startX, startY);
-    context.lineTo(destinationX, destinationY);
+    route.path.forEach((cell, index) => {
+      const x = (cell.column + 0.5) * cellWidth;
+      const y = (cell.row + 0.5) * cellHeight;
+      if (index === 0) {
+        context.moveTo(x, y);
+      } else {
+        context.lineTo(x, y);
+      }
+    });
     context.strokeStyle = "rgb(15 35 30 / 88%)";
     context.lineWidth = Math.max(3, size * 0.2);
     context.setLineDash([]);
     context.stroke();
 
     context.beginPath();
-    context.moveTo(startX, startY);
-    context.lineTo(destinationX, destinationY);
-    context.strokeStyle = "#a7f2cb";
+    route.path.forEach((cell, index) => {
+      const x = (cell.column + 0.5) * cellWidth;
+      const y = (cell.row + 0.5) * cellHeight;
+      if (index === 0) {
+        context.moveTo(x, y);
+      } else {
+        context.lineTo(x, y);
+      }
+    });
+    context.strokeStyle = routeColor;
     context.lineWidth = Math.max(2, size * 0.1);
     context.setLineDash([size * 0.3, size * 0.15]);
     context.stroke();
     context.setLineDash([]);
 
-    context.fillStyle = "#d7ffe9";
+    context.fillStyle = routeColor;
     context.beginPath();
     context.moveTo(destinationX, destinationY);
     context.lineTo(
@@ -1012,9 +1043,14 @@ function drawCellIndicators(cellWidth, cellHeight) {
       fill = canWater ? "rgb(118 193 211 / 16%)" : "rgb(224 109 91 / 13%)";
       outline = canWater ? "#91d1df" : "#e58b78";
     } else if (selectedTool === "evacuation-route") {
+      const hoveredStart = getEvacuationStartAt(hoveredCell);
+      const safeZoneIndex = getSafeZoneIndexAt(hoveredCell);
       const isValidTarget = pendingEvacuationStart
-        ? getSafeZoneIndexAt(hoveredCell) !== -1
-        : Boolean(getEvacuationStartAt(hoveredCell));
+        ? Boolean(
+          (hoveredStart && !isCellBurning(forestMap.cells[hoveredStart.row][hoveredStart.column])) ||
+          (safeZoneIndex !== -1 && findEvacuationPath(pendingEvacuationStart, safeZoneIndex)),
+        )
+        : Boolean(hoveredStart && !isCellBurning(forestMap.cells[hoveredStart.row][hoveredStart.column]));
       fill = isValidTarget ? "rgb(118 211 177 / 16%)" : "rgb(224 109 91 / 13%)";
       outline = isValidTarget ? "#a7f2cb" : "#e58b78";
     }
@@ -1187,11 +1223,20 @@ function applySelectedTool(cell, position, status) {
       return;
     }
 
+    const path = findEvacuationPath(pendingEvacuationStart, safeZoneIndex);
+    if (!path) {
+      status.textContent = `No safe route available · Fire blocks the way to ${forestMap.safeZones[safeZoneIndex].label}, or the start is burning.`;
+      status.dataset.feedback = "warning";
+      return;
+    }
+
     evacuationRoutes.set(pendingEvacuationStart.id, {
       startId: pendingEvacuationStart.id,
       safeZoneIndex,
+      path,
+      isValid: true,
     });
-    status.textContent = `Route established · ${pendingEvacuationStart.label} → ${forestMap.safeZones[safeZoneIndex].label}.`;
+    status.textContent = `Safe route plotted · ${pendingEvacuationStart.label} → ${forestMap.safeZones[safeZoneIndex].label} · ${path.length} cells.`;
     status.dataset.feedback = "success";
     pendingEvacuationStart = null;
     return;
@@ -1259,6 +1304,67 @@ function getSafeZoneIndexAt(position) {
     position.row >= zone.row &&
     position.row < zone.row + zone.rows,
   );
+}
+
+function findEvacuationPath(start, safeZoneIndex) {
+  const startCell = forestMap.cells[start.row] && forestMap.cells[start.row][start.column];
+  if (!startCell || isCellBurning(startCell)) {
+    return null;
+  }
+
+  const startIndex = start.row * MAP_COLUMNS + start.column;
+  const queue = [startIndex];
+  const previousByCell = new Map([[startIndex, null]]);
+  const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  let destinationIndex = null;
+
+  for (let queueIndex = 0; queueIndex < queue.length; queueIndex += 1) {
+    const currentIndex = queue[queueIndex];
+    const current = {
+      column: currentIndex % MAP_COLUMNS,
+      row: Math.floor(currentIndex / MAP_COLUMNS),
+    };
+
+    if (getSafeZoneIndexAt(current) === safeZoneIndex) {
+      destinationIndex = currentIndex;
+      break;
+    }
+
+    directions.forEach(([offsetColumn, offsetRow]) => {
+      const column = current.column + offsetColumn;
+      const row = current.row + offsetRow;
+      if (column < 0 || column >= MAP_COLUMNS || row < 0 || row >= MAP_ROWS) {
+        return;
+      }
+
+      const nextIndex = row * MAP_COLUMNS + column;
+      if (previousByCell.has(nextIndex) || isCellBurning(forestMap.cells[row][column])) {
+        return;
+      }
+
+      previousByCell.set(nextIndex, currentIndex);
+      queue.push(nextIndex);
+    });
+  }
+
+  if (destinationIndex === null) {
+    return null;
+  }
+
+  const path = [];
+  let currentIndex = destinationIndex;
+  while (currentIndex !== null) {
+    path.push({
+      column: currentIndex % MAP_COLUMNS,
+      row: Math.floor(currentIndex / MAP_COLUMNS),
+    });
+    currentIndex = previousByCell.get(currentIndex);
+  }
+  return path.reverse();
+}
+
+function isCellBurning(cell) {
+  return Boolean(cell && cell.fire && cell.fire.status === "burning");
 }
 
 function renderFirebreakStock() {

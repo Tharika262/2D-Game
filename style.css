@@ -951,6 +951,12 @@ canvas {
   border-top: 2px dashed #a7f2cb;
 }
 
+.legend-line--route-risk {
+  height: 0;
+  display: inline-block;
+  border-top: 2px dashed #ff716e;
+}
+
 .map-legend__updated {
   margin-left: auto;
   color: #738078;
