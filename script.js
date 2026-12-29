@@ -1715,9 +1715,12 @@ function runMissionFrame(timestamp) {
     return;
   }
 
-  const deltaTime = previousFrameTime === 0 ? 0 : Math.min((timestamp - previousFrameTime) / 1000, 0.1);
+  const elapsedSeconds = previousFrameTime === 0
+    ? 0
+    : Math.max(0, (timestamp - previousFrameTime) / 1000);
+  const deltaTime = Math.min(elapsedSeconds, 0.1);
   previousFrameTime = timestamp;
-  remainingMissionTime = Math.max(0, remainingMissionTime - deltaTime);
+  remainingMissionTime = Math.max(0, remainingMissionTime - elapsedSeconds);
   if (Math.ceil(remainingMissionTime) !== lastRenderedRemainingSeconds) {
     renderHud();
   }
