@@ -115,6 +115,23 @@
               <span class="map-zoom" aria-label="Map zoom level">− <span>100%</span> +</span>
             </div>
           </div>
+          <div class="map-command-bar">
+            <div class="map-tool-palette" role="toolbar" aria-label="Forest map tools">
+              <button class="map-command-tool" type="button" data-map-tool="inspect" aria-pressed="true">
+                <span class="map-command-tool__icon" aria-hidden="true">I</span>
+                <span class="map-command-tool__copy"><strong>Inspect</strong><small>View cell details</small></span>
+              </button>
+              <button class="map-command-tool" type="button" data-map-tool="firebreak" aria-pressed="false">
+                <span class="map-command-tool__icon" aria-hidden="true">F</span>
+                <span class="map-command-tool__copy"><strong>Firebreak</strong><small>Clear one cell</small></span>
+              </button>
+              <button class="map-command-tool" type="button" data-map-tool="water" aria-pressed="false">
+                <span class="map-command-tool__icon" aria-hidden="true">W</span>
+                <span class="map-command-tool__copy"><strong>Water drop</strong><small>Extinguish fire</small></span>
+              </button>
+            </div>
+            <p class="map-interaction-status" id="map-interaction-status" role="status" aria-live="polite">Inspect selected · Start the mission to interact with the map.</p>
+          </div>
 
           <div class="game__board">
             <div class="map-coordinates map-coordinates--top" aria-hidden="true"><span>42°18'N</span><span>42°20'N</span><span>42°22'N</span><span>42°24'N</span></div>

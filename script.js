@@ -1,5 +1,8 @@
 const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
+let selectedTool = "inspect";
+let selectedCell = null;
+let hoveredCell = null;
 
 const GAME_STATES = Object.freeze({
   START: "START",
@@ -427,6 +430,7 @@ function drawForest(width, height) {
   drawEvacuationPoints(cellWidth, cellHeight);
   drawCommander(cellWidth, cellHeight);
   drawBurningCells(cellWidth, cellHeight);
+  drawCellIndicators(cellWidth, cellHeight);
 }
 
 function drawCell(cell, x, y, width, height) {
@@ -677,6 +681,16 @@ function drawFireSpread(cellWidth, cellHeight) {
         context.fillRect(x, y, cellWidth, cellHeight);
         return;
       }
+      if (cell.fire.status === "quenched") {
+        context.fillStyle = "rgb(62 133 153 / 38%)";
+        context.fillRect(x, y, cellWidth, cellHeight);
+        context.strokeStyle = "rgb(164 216 226 / 78%)";
+        context.lineWidth = Math.max(1, Math.min(cellWidth, cellHeight) * 0.06);
+        context.beginPath();
+        context.arc(x + cellWidth / 2, y + cellHeight / 2, Math.min(cellWidth, cellHeight) * 0.2, 0, Math.PI * 2);
+        context.stroke();
+        return;
+      }
 
       context.fillStyle = "rgb(218 83 43 / 23%)";
       context.fillRect(x, y, cellWidth, cellHeight);
@@ -838,12 +852,206 @@ function drawCellGrid(width, height, cellWidth, cellHeight) {
   context.stroke();
 }
 
+function drawCellIndicators(cellWidth, cellHeight) {
+  if (hoveredCell) {
+    context.fillStyle = "rgb(226 238 205 / 8%)";
+    context.fillRect(hoveredCell.column * cellWidth, hoveredCell.row * cellHeight, cellWidth, cellHeight);
+    context.strokeStyle = "rgb(224 234 203 / 78%)";
+    context.lineWidth = Math.max(1.2, Math.min(cellWidth, cellHeight) * 0.045);
+    context.setLineDash([Math.min(cellWidth, cellHeight) * 0.16, Math.min(cellWidth, cellHeight) * 0.1]);
+    context.strokeRect(
+      hoveredCell.column * cellWidth + 1,
+      hoveredCell.row * cellHeight + 1,
+      cellWidth - 2,
+      cellHeight - 2,
+    );
+    context.setLineDash([]);
+  }
+
+  if (selectedCell) {
+    context.fillStyle = "rgb(246 215 129 / 12%)";
+    context.fillRect(selectedCell.column * cellWidth, selectedCell.row * cellHeight, cellWidth, cellHeight);
+    context.strokeStyle = "#f3d27e";
+    context.lineWidth = Math.max(2, Math.min(cellWidth, cellHeight) * 0.08);
+    context.strokeRect(
+      selectedCell.column * cellWidth + 1.5,
+      selectedCell.row * cellHeight + 1.5,
+      cellWidth - 3,
+      cellHeight - 3,
+    );
+  }
+}
+
+const TOOL_LABELS = Object.freeze({
+  inspect: "Inspect",
+  firebreak: "Firebreak",
+  water: "Water drop",
+});
+const TOOL_INSTRUCTIONS = Object.freeze({
+  inspect: "Tap a cell to inspect its terrain and fire status.",
+  firebreak: "Tap a grass or forest cell to clear a firebreak.",
+  water: "Tap a burning cell to extinguish it.",
+});
+const TERRAIN_LABELS = Object.freeze({
+  [CELL_TYPES.GRASS]: "Grass",
+  [CELL_TYPES.FOREST]: "Forest",
+  [CELL_TYPES.TRAIL]: "Trail",
+  [CELL_TYPES.FIREBREAK]: "Firebreak",
+  [CELL_TYPES.SAFE_ZONE]: "Safe zone",
+});
+
+function setupMapInteractions() {
+  const board = document.querySelector(".game__board");
+  const status = document.querySelector("#map-interaction-status");
+  const buttons = Array.from(document.querySelectorAll("[data-map-tool]"));
+
+  buttons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const tool = button.dataset.mapTool;
+      if (!TOOL_LABELS[tool]) {
+        throw new Error(`Unknown map tool: ${tool}`);
+      }
+
+      selectedTool = tool;
+      buttons.forEach((toolButton) => {
+        toolButton.setAttribute("aria-pressed", String(toolButton === button));
+      });
+      const startHint = window.firebreakGame.state === GAME_STATES.PLAYING ? "" : " Start the mission to interact.";
+      status.textContent = `${TOOL_LABELS[tool]} selected · ${TOOL_INSTRUCTIONS[tool]}${startHint}`;
+      status.dataset.feedback = "info";
+      drawCurrentMap();
+    });
+  });
+
+  board.addEventListener("click", (event) => {
+    if (
+      window.firebreakGame.state !== GAME_STATES.PLAYING ||
+      event.button !== 0 ||
+      event.target.closest("#game-state-screen")
+    ) {
+      return;
+    }
+
+    const cellPosition = getCellAtPointer(event);
+    if (!cellPosition) {
+      return;
+    }
+
+    selectedCell = cellPosition;
+    hoveredCell = null;
+    const cell = forestMap.cells[cellPosition.row][cellPosition.column];
+    applySelectedTool(cell, cellPosition, status);
+    drawCurrentMap();
+  });
+
+  board.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse" || window.firebreakGame.state !== GAME_STATES.PLAYING) {
+      return;
+    }
+
+    const nextHover = getCellAtPointer(event);
+    if (sameCell(hoveredCell, nextHover)) {
+      return;
+    }
+    hoveredCell = nextHover;
+    drawCurrentMap();
+  });
+
+  board.addEventListener("pointerleave", () => {
+    if (!hoveredCell) {
+      return;
+    }
+    hoveredCell = null;
+    if (window.firebreakGame.state === GAME_STATES.PLAYING) {
+      drawCurrentMap();
+    }
+  });
+}
+
+function getCellAtPointer(event) {
+  const bounds = canvas.getBoundingClientRect();
+  const x = event.clientX - bounds.left;
+  const y = event.clientY - bounds.top;
+
+  if (bounds.width <= 0 || bounds.height <= 0 || x < 0 || y < 0 || x >= bounds.width || y >= bounds.height) {
+    return null;
+  }
+
+  return {
+    column: Math.floor((x / bounds.width) * forestMap.columns),
+    row: Math.floor((y / bounds.height) * forestMap.rows),
+  };
+}
+
+function sameCell(first, second) {
+  return first === second || (
+    first &&
+    second &&
+    first.column === second.column &&
+    first.row === second.row
+  );
+}
+
+function applySelectedTool(cell, position, status) {
+  const cellName = `cell ${position.column + 1}, ${position.row + 1}`;
+
+  if (selectedTool === "inspect") {
+    const fireStatus = cell.fire
+      ? cell.fire.status === "burning" ? " · Active fire" : cell.fire.status === "burned" ? " · Burned" : " · Extinguished"
+      : "";
+    status.textContent = `Cell ${position.column + 1}, ${position.row + 1} · ${TERRAIN_LABELS[cell.type]}${fireStatus}`;
+    status.dataset.feedback = "info";
+    return;
+  }
+
+  if (selectedTool === "firebreak") {
+    if (cell.fire && cell.fire.status === "burning") {
+      status.textContent = "Cannot clear a firebreak through an active fire.";
+      status.dataset.feedback = "warning";
+      return;
+    }
+    if (cell.type !== CELL_TYPES.GRASS && cell.type !== CELL_TYPES.FOREST) {
+      status.textContent = "Choose a grass or forest cell for a new firebreak.";
+      status.dataset.feedback = "warning";
+      return;
+    }
+
+    cell.type = CELL_TYPES.FIREBREAK;
+    cell.treeCount = 0;
+    cell.hasBush = false;
+    cell.hasRock = false;
+    delete cell.fire;
+    status.textContent = `Firebreak cleared at ${cellName}.`;
+    status.dataset.feedback = "success";
+    return;
+  }
+
+  if (selectedTool === "water") {
+    if (!cell.fire || cell.fire.status !== "burning") {
+      status.textContent = "No active fire in that cell. Select a burning cell.";
+      status.dataset.feedback = "warning";
+      return;
+    }
+
+    cell.fire.status = "quenched";
+    cell.fire.age = 0;
+    status.textContent = `Water drop deployed · Fire extinguished at ${cellName}.`;
+    status.dataset.feedback = "success";
+  }
+}
+
+function drawCurrentMap() {
+  const bounds = canvas.getBoundingClientRect();
+  drawForest(bounds.width, bounds.height);
+}
+
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
 
 window.firebreakGame = new GameStateManager();
 window.firebreakMap = forestMap;
 window.firebreakWildfire = wildfire;
+setupMapInteractions();
 
 let animationFrameId = null;
 let previousFrameTime = 0;
@@ -882,6 +1090,15 @@ window.addEventListener("firebreak:statechange", (event) => {
     startMissionAnimation();
   } else if (event.detail.currentState === GAME_STATES.START) {
     wildfire.reset();
+    selectedCell = null;
+    hoveredCell = null;
+    selectedTool = "inspect";
+    document.querySelectorAll("[data-map-tool]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.mapTool === selectedTool));
+    });
+    const status = document.querySelector("#map-interaction-status");
+    status.textContent = "Inspect selected · Start the mission to interact with the map.";
+    status.dataset.feedback = "info";
     resizeCanvas();
   }
 });
