@@ -22,6 +22,10 @@
           <span class="muted">Live command</span>
         </div>
         <div class="topbar__right">
+          <button class="help-trigger" id="help-trigger" type="button" aria-label="Open game instructions" aria-haspopup="dialog" aria-controls="help-dialog">
+            <span class="help-trigger__icon" aria-hidden="true">?</span>
+            <span class="help-trigger__label">Help</span>
+          </button>
           <span class="weather"><span aria-hidden="true">☀</span> 29°C <span class="muted">NW 12 km/h</span></span>
           <span class="commander"><span class="commander__avatar">JD</span> J. Dawson</span>
         </div>
@@ -249,6 +253,56 @@
         <div class="command-footer__hint"><span class="keyboard-key">SPACE</span> Pause command <span class="footer-divider">·</span> Select a unit to issue orders</div>
         <div class="command-footer__right"><span>MISSION TIME</span><strong id="mission-elapsed-time">00:00</strong><span class="footer-divider">·</span><span class="connection"><i></i> ALL SYSTEMS NOMINAL</span></div>
       </footer>
+
+      <dialog class="help-dialog" id="help-dialog" aria-labelledby="help-title">
+        <div class="help-dialog__content">
+          <header class="help-dialog__header">
+            <div>
+              <p class="eyebrow">FIELD GUIDE</p>
+              <h2 id="help-title">How to play</h2>
+            </div>
+            <button class="help-dialog__close" id="help-close" type="button" aria-label="Close instructions">×</button>
+          </header>
+          <p class="help-dialog__intro">Slow the wildfire, guide people to safety, and put out every active flame before the mission clock runs out.</p>
+          <div class="help-guide-grid">
+            <section class="help-guide-card" aria-labelledby="help-objective-title">
+              <h3 id="help-objective-title">Your objective</h3>
+              <p>Choose a tool, then click or tap the map. Protect the evacuation starts and safe zones while you contain the fire.</p>
+            </section>
+            <section class="help-guide-card" aria-labelledby="help-firebreak-title">
+              <h3 id="help-firebreak-title">Firebreak tool</h3>
+              <p>Select <strong>Firebreak</strong>, then place a barrier on a clear grass or forest cell. Each barrier uses one supply and stops fire from crossing that cell.</p>
+            </section>
+            <section class="help-guide-card" aria-labelledby="help-route-title">
+              <h3 id="help-route-title">Evacuation route tool</h3>
+              <p>Select <strong>Route</strong>, tap a marked <strong>START</strong>, then tap a <strong>Safe Zone</strong>. Keep routes clear of fire. Level 1 needs one safe route; Level 2 needs both starts connected.</p>
+            </section>
+            <section class="help-guide-card" aria-labelledby="help-other-tools-title">
+              <h3 id="help-other-tools-title">Inspect and Water Drop</h3>
+              <p>Use <strong>Inspect</strong> to check a cell. Select <strong>Water Drop</strong>, then tap an active flame to extinguish it.</p>
+            </section>
+            <section class="help-guide-card" aria-labelledby="help-controls-title">
+              <h3 id="help-controls-title">Controls and scoring</h3>
+              <p>Click or tap a tool, then click or tap a map cell. Keyboard users can Tab to a button and press Enter or Space to select it.</p>
+              <ul>
+                <li>Place a firebreak: <strong>+10</strong></li>
+                <li>Extinguish a fire: <strong>+25</strong></li>
+                <li>Create a new safe route: <strong>+50</strong></li>
+              </ul>
+              <p>Your score carries from Level 1 into Level 2.</p>
+            </section>
+            <section class="help-guide-card" aria-labelledby="help-outcome-title">
+              <h3 id="help-outcome-title">Winning and losing</h3>
+              <p><strong>Win:</strong> place a firebreak, secure the required evacuation route(s), and extinguish every active flame before time runs out.</p>
+              <p><strong>Lose:</strong> time reaches zero, all evacuation starts burn in Level 1 (or either start burns in Level 2), or you use all firebreaks without placing one.</p>
+            </section>
+          </div>
+          <div class="help-dialog__footer">
+            <span>Tip: Follow the on-map tutorial for a step-by-step first mission.</span>
+            <button class="help-dialog__done" id="help-done" type="button">Got it</button>
+          </div>
+        </div>
+      </dialog>
     </main>
   </body>
 </html>

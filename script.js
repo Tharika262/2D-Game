@@ -1900,6 +1900,62 @@ function startMissionAnimation() {
   }
 }
 
+function pauseMissionAnimation() {
+  if (animationFrameId !== null) {
+    window.cancelAnimationFrame(animationFrameId);
+  }
+  animationFrameId = null;
+  previousFrameTime = 0;
+  renderElapsed = 0;
+}
+
+function setupHelpDialog() {
+  const dialog = document.querySelector("#help-dialog");
+  const trigger = document.querySelector("#help-trigger");
+  const closeButtons = [
+    document.querySelector("#help-close"),
+    document.querySelector("#help-done"),
+  ];
+
+  trigger.addEventListener("click", () => {
+    if (dialog.open) {
+      return;
+    }
+    dialog.showModal();
+    if (window.firebreakGame.state === GAME_STATES.PLAYING) {
+      pauseMissionAnimation();
+    }
+  });
+
+  closeButtons.forEach((button) => {
+    button.addEventListener("click", () => dialog.close());
+  });
+
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) {
+      dialog.close();
+    }
+  });
+
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    dialog.close();
+  });
+
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dialog.close();
+    }
+  });
+
+  dialog.addEventListener("close", () => {
+    if (window.firebreakGame.state === GAME_STATES.PLAYING) {
+      startMissionAnimation();
+    }
+  });
+}
+
 window.addEventListener("firebreak:statechange", (event) => {
   if (event.detail.currentState === GAME_STATES.PLAYING) {
     renderHud();
@@ -1913,3 +1969,4 @@ window.addEventListener("firebreak:statechange", (event) => {
     renderTutorial();
   }
 });
+setupHelpDialog();

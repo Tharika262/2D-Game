@@ -110,6 +110,47 @@ body {
   gap: 23px;
 }
 
+.help-trigger {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 6px;
+  border: 1px solid #465442;
+  border-radius: 6px;
+  background: #222d25;
+  color: #d8e3d2;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 650;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.help-trigger:hover {
+  border-color: #71875d;
+  background: #2c392e;
+}
+
+.help-trigger__icon {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #354638;
+  color: #c7dc9a;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.help-trigger:focus-visible,
+.help-dialog__close:focus-visible,
+.help-dialog__done:focus-visible {
+  outline: 2px solid #e5efcf;
+  outline-offset: 3px;
+}
+
 .weather {
   gap: 8px;
   color: #d7dfd6;
@@ -870,6 +911,150 @@ h1 {
   font-size: 0.62rem;
 }
 
+.help-dialog {
+  width: min(760px, calc(100vw - 40px));
+  max-height: min(86vh, 780px);
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid #465442;
+  border-radius: 12px;
+  background: #1a211d;
+  color: #edf1e9;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 55%);
+}
+
+.help-dialog[open] {
+  animation: command-screen-enter 180ms ease-out both;
+}
+
+.help-dialog::backdrop {
+  background: rgb(7 12 9 / 78%);
+  backdrop-filter: blur(4px);
+}
+
+.help-dialog__content {
+  padding: 24px;
+}
+
+.help-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.help-dialog__header .eyebrow {
+  margin-bottom: 5px;
+  color: #a7bf89;
+}
+
+.help-dialog__header h2 {
+  margin: 0;
+  color: #eef2e9;
+  font-size: clamp(1.35rem, 3vw, 1.8rem);
+}
+
+.help-dialog__close {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border: 1px solid #465442;
+  border-radius: 6px;
+  background: #222d25;
+  color: #dce5d8;
+  cursor: pointer;
+  font: inherit;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.help-dialog__intro {
+  max-width: 620px;
+  margin: 0 0 18px;
+  color: #bec9bd;
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+.help-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.help-guide-card {
+  padding: 14px;
+  border: 1px solid #344137;
+  border-radius: 8px;
+  background: #202923;
+}
+
+.help-guide-card h3 {
+  margin: 0 0 7px;
+  color: #d9e6ce;
+  font-size: 0.82rem;
+}
+
+.help-guide-card p,
+.help-guide-card li {
+  color: #b2beb1;
+  font-size: 0.73rem;
+  line-height: 1.55;
+}
+
+.help-guide-card p {
+  margin: 0;
+}
+
+.help-guide-card p + p {
+  margin-top: 9px;
+}
+
+.help-guide-card ul {
+  display: grid;
+  gap: 3px;
+  margin: 8px 0;
+  padding-left: 18px;
+}
+
+.help-guide-card strong {
+  color: #e0e9d9;
+}
+
+.help-dialog__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.help-dialog__footer > span {
+  color: #97a697;
+  font-size: 0.7rem;
+  line-height: 1.45;
+}
+
+.help-dialog__done {
+  min-height: 40px;
+  flex: 0 0 auto;
+  padding: 0 17px;
+  border: 1px solid #b4cf83;
+  border-radius: 6px;
+  background: #a6c877;
+  color: #1b281b;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.help-dialog__done:hover {
+  background: #b8d78a;
+}
+
 .game__board::before,
 .game__board::after {
   position: absolute;
@@ -1449,6 +1634,31 @@ canvas {
 }
 
 @media (max-width: 500px) {
+  .topbar {
+    gap: 8px;
+  }
+
+  .brand {
+    gap: 7px;
+  }
+
+  .topbar__right {
+    gap: 8px;
+  }
+
+  .weather,
+  .help-trigger__label {
+    display: none;
+  }
+
+  .help-trigger {
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
+    justify-content: center;
+    padding: 4px;
+  }
+
   .brand__name {
     font-size: 0.76rem;
   }
@@ -1578,12 +1788,31 @@ canvas {
   .command-footer__right {
     flex-wrap: wrap;
   }
+
+  .help-dialog__content {
+    padding: 16px;
+  }
+
+  .help-guide-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .help-dialog__footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .help-dialog__done {
+    width: 100%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .map-command-tool,
+  .help-trigger,
   .game-state-screen,
-  .game-state-screen__action {
+  .game-state-screen__action,
+  .help-dialog[open] {
     animation: none;
     transition: none;
   }
