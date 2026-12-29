@@ -18,6 +18,7 @@ let missionScore = 0;
 let remainingMissionTime = missionDurationSeconds;
 let lastRenderedRemainingSeconds = missionDurationSeconds;
 let tutorialStep = "firebreak";
+const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const GAME_STATES = Object.freeze({
   START: "START",
@@ -888,6 +889,22 @@ function drawPlacedFirebreaks(cellWidth, cellHeight) {
       context.lineWidth = Math.max(1.5, size * 0.075);
       context.stroke();
       context.setLineDash([]);
+
+      if (typeof cell.firebreakPlacedAt === "number" && !prefersReducedMotion) {
+        const age = wildfire.elapsed - cell.firebreakPlacedAt;
+        if (age >= 0 && age < 0.85) {
+          const progress = age / 0.85;
+          const expansion = size * progress * 0.16;
+          context.strokeStyle = `rgb(255 236 171 / ${Math.round((1 - progress) * 90)}%)`;
+          context.lineWidth = Math.max(1, size * 0.12 * (1 - progress));
+          context.strokeRect(
+            x + inset - expansion,
+            y + inset - expansion,
+            cellWidth - inset * 2 + expansion * 2,
+            cellHeight - inset * 2 + expansion * 2,
+          );
+        }
+      }
     });
   });
 }
@@ -1002,7 +1019,7 @@ function drawBurningCells(cellWidth, cellHeight) {
 
       const centerX = (columnIndex + 0.5) * cellWidth;
       const centerY = (rowIndex + 0.5) * cellHeight;
-      const pulse = Math.sin(wildfire.elapsed * 8 + cell.fire.flicker);
+      const pulse = prefersReducedMotion ? 0 : Math.sin(wildfire.elapsed * 8 + cell.fire.flicker);
       const flameSize = size * (cell.fire.intensity === "high" ? 0.55 : 0.45) * (1 + pulse * 0.1);
       const glow = context.createRadialGradient(centerX, centerY, size * 0.08, centerX, centerY, size * 1.05);
       glow.addColorStop(0, "rgb(246 119 51 / 58%)");
@@ -1137,8 +1154,10 @@ function drawEvacuationRoutes(cellWidth, cellHeight) {
     context.strokeStyle = routeColor;
     context.lineWidth = Math.max(2, size * 0.1);
     context.setLineDash([size * 0.3, size * 0.15]);
+    context.lineDashOffset = prefersReducedMotion ? 0 : -wildfire.elapsed * size * 0.72;
     context.stroke();
     context.setLineDash([]);
+    context.lineDashOffset = 0;
 
     context.fillStyle = routeColor;
     context.beginPath();
@@ -1572,21 +1591,21 @@ function applySelectedTool(cell, position, status) {
 
     if (!pendingEvacuationStart) {
       status.textContent = "Select a marked evacuation start before choosing a safe zone.";
-      status.dataset.feedback = "warning";
+      status.dataset.feedback = "error";
       return;
     }
 
     const safeZoneIndex = getSafeZoneIndexAt(position);
     if (safeZoneIndex === -1) {
       status.textContent = "Choose a cell inside one of the marked safe zones.";
-      status.dataset.feedback = "warning";
+      status.dataset.feedback = "error";
       return;
     }
 
     const path = findEvacuationPath(pendingEvacuationStart, safeZoneIndex);
     if (!path) {
       status.textContent = `No safe route available · Fire blocks the way to ${forestMap.safeZones[safeZoneIndex].label}, or the start is burning.`;
-      status.dataset.feedback = "warning";
+      status.dataset.feedback = "error";
       return;
     }
 
@@ -1624,17 +1643,18 @@ function applySelectedTool(cell, position, status) {
         : cell.type === CELL_TYPES.FIREBREAK
           ? "A firebreak already covers this cell."
           : "Firebreak barriers can only be placed on grass or forest cells.";
-      status.dataset.feedback = "warning";
+      status.dataset.feedback = "error";
       return;
     }
     if (availableFirebreakResources <= 0) {
       status.textContent = "No firebreak barriers remain. Choose another tool or start a new mission.";
-      status.dataset.feedback = "warning";
+      status.dataset.feedback = "error";
       return;
     }
 
     cell.type = CELL_TYPES.FIREBREAK;
     cell.playerPlacedFirebreak = true;
+    cell.firebreakPlacedAt = wildfire.elapsed;
     delete cell.fire;
     availableFirebreakResources -= 1;
     missionScore += SCORE_REWARDS.FIREBREAK;
@@ -1648,7 +1668,7 @@ function applySelectedTool(cell, position, status) {
   if (selectedTool === "water") {
     if (!cell.fire || cell.fire.status !== "burning") {
       status.textContent = "No active fire in that cell. Select a burning cell.";
-      status.dataset.feedback = "warning";
+      status.dataset.feedback = "error";
       return;
     }
 
@@ -1852,7 +1872,7 @@ function runMissionFrame(timestamp) {
   }
   renderElapsed += deltaTime;
 
-  if (renderElapsed >= 1 / 24) {
+  if (renderElapsed >= 1 / 30) {
     const bounds = canvas.getBoundingClientRect();
     drawForest(bounds.width, bounds.height);
     renderElapsed = 0;
