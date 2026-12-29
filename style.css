@@ -681,6 +681,58 @@ h1 {
   color: #a7f2cb;
 }
 
+.tutorial-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 15px;
+  border-bottom: 1px solid #48503a;
+  background: linear-gradient(100deg, #302e22, #252e25 78%);
+}
+
+.tutorial-card[hidden] {
+  display: none;
+}
+
+.tutorial-card__copy {
+  display: grid;
+  gap: 3px;
+}
+
+.tutorial-card__eyebrow {
+  margin: 0;
+  color: #d8bf79;
+  font-size: 0.49rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+}
+
+.tutorial-card h3 {
+  margin: 0;
+  color: #e8ecd9;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.tutorial-card__copy > p:last-child {
+  margin: 0;
+  color: #aeb8a5;
+  font-size: 0.59rem;
+  line-height: 1.4;
+}
+
+.tutorial-card__step {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  border: 1px solid #6d6445;
+  border-radius: 5px;
+  color: #e8d99e;
+  font-size: 0.58rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
 .game__board {
   position: relative;
   min-height: 290px;
@@ -1398,6 +1450,14 @@ canvas {
 
   .game-hud__value--routes {
     font-size: 0.56rem;
+  }
+
+  .tutorial-card {
+    padding: 8px 10px;
+  }
+
+  .tutorial-card__copy > p:last-child {
+    font-size: 0.55rem;
   }
 
   .map-zoom {

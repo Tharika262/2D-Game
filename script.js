@@ -17,6 +17,7 @@ let currentLevel = 1;
 let missionScore = 0;
 let remainingMissionTime = MISSION_DURATION_SECONDS;
 let lastRenderedRemainingSeconds = MISSION_DURATION_SECONDS;
+let tutorialStep = "firebreak";
 
 const GAME_STATES = Object.freeze({
   START: "START",
@@ -35,11 +36,11 @@ const ALLOWED_TRANSITIONS = Object.freeze({
 const STATE_PRESENTATION = Object.freeze({
   [GAME_STATES.START]: {
     status: "MISSION STAGED",
-    eyebrow: "MISSION BRIEFING",
-    title: "Ready to deploy?",
-    description: "Review the field briefing and response teams, then begin your operation.",
-    action: "Begin mission",
-    hint: "Your command map is ready.",
+    eyebrow: "LEVEL 1 · FIELD BASICS",
+    title: "Ready for your first deployment?",
+    description: "Learn to place a firebreak and create a safe evacuation route.",
+    action: "Start tutorial",
+    hint: "Two simple steps will prepare you for the operation.",
   },
   [GAME_STATES.PLAYING]: {
     status: "LIVE MAP",
@@ -1129,6 +1130,26 @@ const TOOL_INSTRUCTIONS = Object.freeze({
   water: "Tap a burning cell to extinguish it.",
   "evacuation-route": "Tap a marked start, then a safe zone to plot a route.",
 });
+const TUTORIAL_COPY = Object.freeze({
+  firebreak: {
+    progress: "LEVEL 1 · STEP 1 OF 2",
+    title: "Place your first firebreak",
+    instruction: "Select Firebreak, then place it on a non-burning grass or forest cell.",
+    marker: "1 / 2",
+  },
+  route: {
+    progress: "LEVEL 1 · STEP 2 OF 2",
+    title: "Create an evacuation route",
+    instruction: "Select Route, tap a marked START point, then tap a Safe Zone.",
+    marker: "2 / 2",
+  },
+  complete: {
+    progress: "LEVEL 1 · TUTORIAL COMPLETE",
+    title: "Good work, Commander",
+    instruction: "Your firebreak and evacuation route are ready. Continue protecting the region.",
+    marker: "2 / 2",
+  },
+});
 const TERRAIN_LABELS = Object.freeze({
   [CELL_TYPES.GRASS]: "Grass",
   [CELL_TYPES.FOREST]: "Forest",
@@ -1208,6 +1229,32 @@ function setupMapInteractions() {
   });
 }
 
+function renderTutorial() {
+  const card = document.querySelector("#tutorial-card");
+  if (window.firebreakGame.state !== GAME_STATES.PLAYING) {
+    card.hidden = true;
+    return;
+  }
+
+  const copy = TUTORIAL_COPY[tutorialStep];
+  card.hidden = false;
+  document.querySelector("#tutorial-progress").textContent = copy.progress;
+  document.querySelector("#tutorial-title").textContent = copy.title;
+  document.querySelector("#tutorial-instruction").textContent = copy.instruction;
+  document.querySelector("#tutorial-step-marker").textContent = copy.marker;
+}
+
+function advanceTutorial(action) {
+  if (tutorialStep === "firebreak" && action === "firebreak") {
+    tutorialStep = "route";
+  } else if (tutorialStep === "route" && action === "route") {
+    tutorialStep = "complete";
+  } else {
+    return;
+  }
+  renderTutorial();
+}
+
 function getCellAtPointer(event) {
   const bounds = canvas.getBoundingClientRect();
   const x = event.clientX - bounds.left;
@@ -1278,6 +1325,7 @@ function applySelectedTool(cell, position, status) {
     status.textContent = `Safe route plotted · ${pendingEvacuationStart.label} → ${forestMap.safeZones[safeZoneIndex].label} · ${path.length} cells${rewardText}.`;
     status.dataset.feedback = "success";
     pendingEvacuationStart = null;
+    advanceTutorial("route");
     return;
   }
 
@@ -1314,6 +1362,7 @@ function applySelectedTool(cell, position, status) {
     renderFirebreakStock();
     status.textContent = `Firebreak barrier placed at ${cellName} · ${availableFirebreakResources} remaining · +${SCORE_REWARDS.FIREBREAK} points.`;
     status.dataset.feedback = "success";
+    advanceTutorial("firebreak");
     return;
   }
 
@@ -1532,6 +1581,7 @@ function startMissionAnimation() {
 window.addEventListener("firebreak:statechange", (event) => {
   if (event.detail.currentState === GAME_STATES.PLAYING) {
     renderHud();
+    renderTutorial();
     startMissionAnimation();
   } else if (event.detail.currentState === GAME_STATES.START) {
     forestMap.cells.forEach((row) => {
@@ -1548,8 +1598,10 @@ window.addEventListener("firebreak:statechange", (event) => {
     currentLevel = 1;
     missionScore = 0;
     remainingMissionTime = MISSION_DURATION_SECONDS;
+    tutorialStep = "firebreak";
     renderFirebreakStock();
     renderHud();
+    renderTutorial();
     pendingEvacuationStart = null;
     selectedCell = null;
     hoveredCell = null;
@@ -1561,5 +1613,7 @@ window.addEventListener("firebreak:statechange", (event) => {
     status.textContent = "Inspect selected · Start the mission to interact with the map.";
     status.dataset.feedback = "info";
     resizeCanvas();
+  } else {
+    renderTutorial();
   }
 });
