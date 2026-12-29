@@ -862,16 +862,29 @@ function drawEvacuationRoutes(cellWidth, cellHeight) {
       return;
     }
 
-    const isSafe = route.path.every(({ column, row }) =>
-      !isCellBurning(forestMap.cells[row][column]),
+    const pathIsBlocked = route.path.some(({ column, row }) =>
+      isCellBurning(forestMap.cells[row][column]),
     );
-    if (isSafe !== route.isValid) {
-      route.isValid = isSafe;
+    if (pathIsBlocked || !route.isValid) {
       const zone = forestMap.safeZones[route.safeZoneIndex];
-      status.textContent = isSafe
-        ? `Route clear again · ${start.label} → ${zone.label}.`
-        : `Route at risk · Fire reached ${start.label} → ${zone.label}.`;
-      status.dataset.feedback = isSafe ? "success" : "warning";
+      const wasValid = route.isValid;
+      const previousPath = route.path;
+      const alternatePath = findEvacuationPath(start, route.safeZoneIndex);
+
+      if (alternatePath) {
+        route.path = alternatePath;
+        route.isValid = true;
+        if (!wasValid || !sameEvacuationPath(previousPath, alternatePath)) {
+          status.textContent = wasValid
+            ? `Route diverted around fire · ${start.label} → ${zone.label}.`
+            : `Route restored · ${start.label} → ${zone.label}.`;
+          status.dataset.feedback = "success";
+        }
+      } else if (wasValid) {
+        route.isValid = false;
+        status.textContent = `Route at risk · Fire blocks ${start.label} → ${zone.label}.`;
+        status.dataset.feedback = "warning";
+      }
     }
 
     const routeColor = route.isValid ? "#a7f2cb" : "#ff716e";
@@ -1361,6 +1374,12 @@ function findEvacuationPath(start, safeZoneIndex) {
     currentIndex = previousByCell.get(currentIndex);
   }
   return path.reverse();
+}
+
+function sameEvacuationPath(firstPath, secondPath) {
+  return firstPath.length === secondPath.length && firstPath.every((cell, index) =>
+    cell.column === secondPath[index].column && cell.row === secondPath[index].row,
+  );
 }
 
 function isCellBurning(cell) {
