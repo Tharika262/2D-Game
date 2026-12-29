@@ -196,6 +196,9 @@ function createForestMap() {
       }
     }
   });
+  cells.forEach((row) => row.forEach((cell) => {
+    cell.baseType = cell.type;
+  }));
 
   const reservedFireCells = new Set();
   const fireLocations = FIRE_LOCATIONS.map((fire) => {
@@ -381,10 +384,22 @@ class WildfireSimulation {
         }))
         .filter(({ column, row }) => {
           const cell = this.map.cells[row] && this.map.cells[row][column];
-          return cell &&
-            cell.type === CELL_TYPES.FOREST &&
-            !cell.fire &&
-            !scheduled.has(`${column},${row}`);
+          if (
+            !cell ||
+            cell.type !== CELL_TYPES.FOREST ||
+            cell.fire ||
+            scheduled.has(`${column},${row}`)
+          ) {
+            return false;
+          }
+
+          const diagonal = column !== source.column && row !== source.row;
+          if (diagonal) {
+            const horizontalStep = this.map.cells[source.row][column];
+            const verticalStep = this.map.cells[row][source.column];
+            return horizontalStep.type === CELL_TYPES.FOREST && verticalStep.type === CELL_TYPES.FOREST;
+          }
+          return true;
         });
 
       if (candidates.length && this.random() < 0.68) {
@@ -426,6 +441,7 @@ function drawForest(width, height) {
   drawTrailNetwork(cellWidth, cellHeight);
   drawFirebreakNetwork(cellWidth, cellHeight);
   drawCellGrid(width, height, cellWidth, cellHeight);
+  drawPlacedFirebreaks(cellWidth, cellHeight);
   drawSafeZones(cellWidth, cellHeight);
   drawEvacuationPoints(cellWidth, cellHeight);
   drawCommander(cellWidth, cellHeight);
@@ -614,6 +630,49 @@ function drawFirebreakNetwork(cellWidth, cellHeight) {
   context.lineWidth = Math.max(1.5, size * 0.12);
   context.stroke();
   context.setLineDash([]);
+}
+
+function drawPlacedFirebreaks(cellWidth, cellHeight) {
+  const size = Math.min(cellWidth, cellHeight);
+
+  forestMap.cells.forEach((row, rowIndex) => {
+    row.forEach((cell, columnIndex) => {
+      if (!cell.playerPlacedFirebreak) {
+        return;
+      }
+
+      const x = columnIndex * cellWidth;
+      const y = rowIndex * cellHeight;
+      const inset = Math.max(1, size * 0.1);
+      const startX = x + cellWidth * 0.24;
+      const startY = y + cellHeight * 0.76;
+      const endX = x + cellWidth * 0.76;
+      const endY = y + cellHeight * 0.24;
+
+      context.fillStyle = "rgb(238 210 128 / 19%)";
+      context.fillRect(x + inset, y + inset, cellWidth - inset * 2, cellHeight - inset * 2);
+      context.strokeStyle = "#f1d98f";
+      context.lineWidth = Math.max(1.5, size * 0.07);
+      context.strokeRect(x + inset, y + inset, cellWidth - inset * 2, cellHeight - inset * 2);
+
+      context.lineCap = "round";
+      context.beginPath();
+      context.moveTo(startX, startY);
+      context.lineTo(endX, endY);
+      context.strokeStyle = "#3e3d2b";
+      context.lineWidth = Math.max(3, size * 0.23);
+      context.stroke();
+
+      context.beginPath();
+      context.moveTo(startX, startY);
+      context.lineTo(endX, endY);
+      context.setLineDash([size * 0.14, size * 0.09]);
+      context.strokeStyle = "#f3dc91";
+      context.lineWidth = Math.max(1.5, size * 0.075);
+      context.stroke();
+      context.setLineDash([]);
+    });
+  });
 }
 
 function traceCellNetwork(type, cellWidth, cellHeight) {
@@ -854,9 +913,21 @@ function drawCellGrid(width, height, cellWidth, cellHeight) {
 
 function drawCellIndicators(cellWidth, cellHeight) {
   if (hoveredCell) {
-    context.fillStyle = "rgb(226 238 205 / 8%)";
+    const cell = forestMap.cells[hoveredCell.row][hoveredCell.column];
+    let fill = "rgb(226 238 205 / 8%)";
+    let outline = "rgb(224 234 203 / 78%)";
+    if (selectedTool === "firebreak") {
+      fill = canPlaceFirebreak(cell) ? "rgb(210 194 113 / 14%)" : "rgb(224 109 91 / 13%)";
+      outline = canPlaceFirebreak(cell) ? "#e7d082" : "#e58b78";
+    } else if (selectedTool === "water") {
+      const canWater = cell.fire && cell.fire.status === "burning";
+      fill = canWater ? "rgb(118 193 211 / 16%)" : "rgb(224 109 91 / 13%)";
+      outline = canWater ? "#91d1df" : "#e58b78";
+    }
+
+    context.fillStyle = fill;
     context.fillRect(hoveredCell.column * cellWidth, hoveredCell.row * cellHeight, cellWidth, cellHeight);
-    context.strokeStyle = "rgb(224 234 203 / 78%)";
+    context.strokeStyle = outline;
     context.lineWidth = Math.max(1.2, Math.min(cellWidth, cellHeight) * 0.045);
     context.setLineDash([Math.min(cellWidth, cellHeight) * 0.16, Math.min(cellWidth, cellHeight) * 0.1]);
     context.strokeRect(
@@ -1005,23 +1076,20 @@ function applySelectedTool(cell, position, status) {
   }
 
   if (selectedTool === "firebreak") {
-    if (cell.fire && cell.fire.status === "burning") {
-      status.textContent = "Cannot clear a firebreak through an active fire.";
-      status.dataset.feedback = "warning";
-      return;
-    }
-    if (cell.type !== CELL_TYPES.GRASS && cell.type !== CELL_TYPES.FOREST) {
-      status.textContent = "Choose a grass or forest cell for a new firebreak.";
+    if (!canPlaceFirebreak(cell)) {
+      status.textContent = cell.fire && cell.fire.status === "burning"
+        ? "Cannot place a firebreak on an actively burning cell."
+        : cell.type === CELL_TYPES.FIREBREAK
+          ? "A firebreak already covers this cell."
+          : "Firebreak barriers can only be placed on grass or forest cells.";
       status.dataset.feedback = "warning";
       return;
     }
 
     cell.type = CELL_TYPES.FIREBREAK;
-    cell.treeCount = 0;
-    cell.hasBush = false;
-    cell.hasRock = false;
+    cell.playerPlacedFirebreak = true;
     delete cell.fire;
-    status.textContent = `Firebreak cleared at ${cellName}.`;
+    status.textContent = `Firebreak barrier placed at ${cellName}.`;
     status.dataset.feedback = "success";
     return;
   }
@@ -1038,6 +1106,13 @@ function applySelectedTool(cell, position, status) {
     status.textContent = `Water drop deployed · Fire extinguished at ${cellName}.`;
     status.dataset.feedback = "success";
   }
+}
+
+function canPlaceFirebreak(cell) {
+  return (
+    (cell.type === CELL_TYPES.GRASS || cell.type === CELL_TYPES.FOREST) &&
+    !(cell.fire && cell.fire.status === "burning")
+  );
 }
 
 function drawCurrentMap() {
@@ -1089,6 +1164,14 @@ window.addEventListener("firebreak:statechange", (event) => {
   if (event.detail.currentState === GAME_STATES.PLAYING) {
     startMissionAnimation();
   } else if (event.detail.currentState === GAME_STATES.START) {
+    forestMap.cells.forEach((row) => {
+      row.forEach((cell) => {
+        if (cell.playerPlacedFirebreak) {
+          cell.type = cell.baseType;
+          delete cell.playerPlacedFirebreak;
+        }
+      });
+    });
     wildfire.reset();
     selectedCell = null;
     hoveredCell = null;
