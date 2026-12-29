@@ -633,10 +633,18 @@ function loadLevel(level) {
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
-  const pixelRatio = window.devicePixelRatio || 1;
+  if (bounds.width <= 0 || bounds.height <= 0) {
+    return;
+  }
 
-  canvas.width = Math.round(bounds.width * pixelRatio);
-  canvas.height = Math.round(bounds.height * pixelRatio);
+  const pixelRatio = window.devicePixelRatio || 1;
+  const pixelWidth = Math.round(bounds.width * pixelRatio);
+  const pixelHeight = Math.round(bounds.height * pixelRatio);
+
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   drawForest(bounds.width, bounds.height);
 }
@@ -1825,6 +1833,10 @@ function drawCurrentMap() {
 }
 
 window.addEventListener("resize", resizeCanvas);
+if ("ResizeObserver" in window) {
+  const canvasResizeObserver = new ResizeObserver(resizeCanvas);
+  canvasResizeObserver.observe(canvas);
+}
 renderLevelPresentation();
 resizeCanvas();
 

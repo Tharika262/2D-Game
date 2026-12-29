@@ -19,7 +19,7 @@
 }
 
 body {
-  min-width: 360px;
+  min-width: 0;
   min-height: 100vh;
   margin: 0;
   background:
@@ -245,6 +245,11 @@ h1 {
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
+}
+
+.map-section {
+  container-name: map-panel;
+  container-type: inline-size;
 }
 
 .panel {
@@ -1300,6 +1305,33 @@ canvas {
   height: 5px;
 }
 
+@container map-panel (max-width: 630px) {
+  .map-command-bar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .map-tool-palette {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .map-command-tool {
+    min-width: 0;
+    min-height: 44px;
+  }
+
+  .map-command-tool__copy {
+    white-space: normal;
+  }
+
+  .map-interaction-status {
+    max-width: none;
+    text-align: left;
+  }
+}
+
 @media (min-width: 1450px) {
   .command-layout {
     min-height: 610px;
@@ -1334,7 +1366,7 @@ canvas {
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 850px) {
   .game {
     padding-right: 14px;
     padding-left: 14px;
@@ -1386,6 +1418,10 @@ canvas {
   .map-interaction-status {
     max-width: none;
     text-align: left;
+  }
+
+  .map-command-tool {
+    min-height: 44px;
   }
 
   .game__board,
@@ -1458,31 +1494,34 @@ canvas {
 
   .map-tool-palette {
     width: 100%;
-    gap: 4px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
 
   .map-command-tool {
     min-width: 0;
-    min-height: 34px;
-    flex: 1;
-    justify-content: center;
-    gap: 3px;
-    padding: 4px 3px;
+    min-height: 44px;
+    justify-content: flex-start;
+    gap: 7px;
+    padding: 5px 7px;
   }
 
   .map-command-tool__icon,
   .map-command-tool__stock {
-    width: 19px;
-    min-width: 19px;
-    height: 19px;
+    width: 22px;
+    min-width: 22px;
+    height: 22px;
   }
 
   .map-command-tool__copy strong {
-    font-size: 0.56rem;
+    font-size: 0.6rem;
   }
 
   .map-command-tool__copy small {
-    display: none;
+    display: block;
+    font-size: 0.49rem;
+    white-space: normal;
   }
 
   .game-hud {
