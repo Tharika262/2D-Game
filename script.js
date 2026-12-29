@@ -7,6 +7,16 @@ let pendingEvacuationStart = null;
 const evacuationRoutes = new Map();
 const INITIAL_FIREBREAK_RESOURCES = 12;
 let availableFirebreakResources = INITIAL_FIREBREAK_RESOURCES;
+const MISSION_DURATION_SECONDS = 180;
+const SCORE_REWARDS = Object.freeze({
+  FIREBREAK: 10,
+  WATER_DROP: 25,
+  EVACUATION_ROUTE: 50,
+});
+let currentLevel = 1;
+let missionScore = 0;
+let remainingMissionTime = MISSION_DURATION_SECONDS;
+let lastRenderedRemainingSeconds = MISSION_DURATION_SECONDS;
 
 const GAME_STATES = Object.freeze({
   START: "START",
@@ -82,7 +92,8 @@ class GameStateManager {
     this.transitionTo(GAME_STATES.LEVEL_COMPLETE);
   }
 
-  gameOver() {
+  gameOver(reason = "fire") {
+    this.gameOverReason = reason;
     this.transitionTo(GAME_STATES.GAME_OVER);
   }
 
@@ -107,7 +118,15 @@ class GameStateManager {
   }
 
   renderState() {
-    const presentation = STATE_PRESENTATION[this.state];
+    let presentation = STATE_PRESENTATION[this.state];
+    if (this.state === GAME_STATES.GAME_OVER && this.gameOverReason === "time") {
+      presentation = {
+        ...presentation,
+        eyebrow: "TIME EXPIRED",
+        title: "The response window closed",
+        description: "The mission timer reached zero. Return to the briefing to prepare for another deployment.",
+      };
+    }
     this.stateLabel.textContent = presentation.status;
     this.stateScreen.hidden = this.state === GAME_STATES.PLAYING;
 
@@ -879,11 +898,13 @@ function drawEvacuationRoutes(cellWidth, cellHeight) {
             ? `Route diverted around fire · ${start.label} → ${zone.label}.`
             : `Route restored · ${start.label} → ${zone.label}.`;
           status.dataset.feedback = "success";
+          renderHud();
         }
       } else if (wasValid) {
         route.isValid = false;
         status.textContent = `Route at risk · Fire blocks ${start.label} → ${zone.label}.`;
         status.dataset.feedback = "warning";
+        renderHud();
       }
     }
 
@@ -1243,13 +1264,18 @@ function applySelectedTool(cell, position, status) {
       return;
     }
 
+    const isNewRoute = !evacuationRoutes.has(pendingEvacuationStart.id);
     evacuationRoutes.set(pendingEvacuationStart.id, {
       startId: pendingEvacuationStart.id,
       safeZoneIndex,
       path,
       isValid: true,
     });
-    status.textContent = `Safe route plotted · ${pendingEvacuationStart.label} → ${forestMap.safeZones[safeZoneIndex].label} · ${path.length} cells.`;
+    const pointsEarned = isNewRoute ? SCORE_REWARDS.EVACUATION_ROUTE : 0;
+    missionScore += pointsEarned;
+    renderHud();
+    const rewardText = pointsEarned ? ` · +${pointsEarned} points` : "";
+    status.textContent = `Safe route plotted · ${pendingEvacuationStart.label} → ${forestMap.safeZones[safeZoneIndex].label} · ${path.length} cells${rewardText}.`;
     status.dataset.feedback = "success";
     pendingEvacuationStart = null;
     return;
@@ -1284,8 +1310,9 @@ function applySelectedTool(cell, position, status) {
     cell.playerPlacedFirebreak = true;
     delete cell.fire;
     availableFirebreakResources -= 1;
+    missionScore += SCORE_REWARDS.FIREBREAK;
     renderFirebreakStock();
-    status.textContent = `Firebreak barrier placed at ${cellName} · ${availableFirebreakResources} remaining.`;
+    status.textContent = `Firebreak barrier placed at ${cellName} · ${availableFirebreakResources} remaining · +${SCORE_REWARDS.FIREBREAK} points.`;
     status.dataset.feedback = "success";
     return;
   }
@@ -1299,7 +1326,9 @@ function applySelectedTool(cell, position, status) {
 
     cell.fire.status = "quenched";
     cell.fire.age = 0;
-    status.textContent = `Water drop deployed · Fire extinguished at ${cellName}.`;
+    missionScore += SCORE_REWARDS.WATER_DROP;
+    renderHud();
+    status.textContent = `Water drop deployed · Fire extinguished at ${cellName} · +${SCORE_REWARDS.WATER_DROP} points.`;
     status.dataset.feedback = "success";
   }
 }
@@ -1389,8 +1418,50 @@ function isCellBurning(cell) {
 function renderFirebreakStock() {
   const count = document.querySelector("#firebreak-stock-count");
   const button = document.querySelector('[data-map-tool="firebreak"]');
+  const hudCount = document.querySelector("#hud-firebreak-resources");
   count.textContent = String(availableFirebreakResources);
+  hudCount.textContent = String(availableFirebreakResources);
   button.setAttribute("aria-label", `Firebreak tool, ${availableFirebreakResources} barriers available`);
+  renderHud();
+}
+
+function renderHud() {
+  const remainingSeconds = Math.max(0, Math.ceil(remainingMissionTime));
+  const routeList = Array.from(evacuationRoutes.values());
+  const clearRoutes = routeList.filter((route) => route.isValid).length;
+  const atRiskRoutes = routeList.length - clearRoutes;
+
+  document.querySelector("#hud-level").textContent = String(currentLevel).padStart(2, "0");
+  document.querySelector("#hud-score").textContent = String(missionScore).padStart(4, "0");
+  document.querySelector("#hud-time-remaining").textContent = formatMissionTime(remainingSeconds);
+  document.querySelector("#hud-time-remaining").dataset.urgent = String(remainingSeconds <= 30);
+  document.querySelector("#mission-elapsed-time").textContent = formatMissionTime(
+    MISSION_DURATION_SECONDS - remainingSeconds,
+  );
+
+  const routeStatus = document.querySelector("#hud-route-status");
+  if (!routeList.length) {
+    routeStatus.textContent = "Not set";
+    routeStatus.dataset.state = "none";
+  } else if (atRiskRoutes > 0 && clearRoutes > 0) {
+    routeStatus.textContent = `${clearRoutes} clear · ${atRiskRoutes} at risk`;
+    routeStatus.dataset.state = "warning";
+  } else if (atRiskRoutes > 0) {
+    routeStatus.textContent = `${atRiskRoutes} at risk`;
+    routeStatus.dataset.state = "warning";
+  } else {
+    routeStatus.textContent = `${clearRoutes} clear`;
+    routeStatus.dataset.state = "clear";
+  }
+
+  lastRenderedRemainingSeconds = remainingSeconds;
+}
+
+function formatMissionTime(totalSeconds) {
+  const wholeSeconds = Math.max(0, Math.floor(totalSeconds));
+  const minutes = Math.floor(wholeSeconds / 60);
+  const seconds = wholeSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
 function canPlaceFirebreak(cell) {
@@ -1427,6 +1498,19 @@ function runMissionFrame(timestamp) {
 
   const deltaTime = previousFrameTime === 0 ? 0 : Math.min((timestamp - previousFrameTime) / 1000, 0.1);
   previousFrameTime = timestamp;
+  remainingMissionTime = Math.max(0, remainingMissionTime - deltaTime);
+  if (Math.ceil(remainingMissionTime) !== lastRenderedRemainingSeconds) {
+    renderHud();
+  }
+  if (remainingMissionTime === 0) {
+    renderHud();
+    window.firebreakGame.gameOver("time");
+    animationFrameId = null;
+    previousFrameTime = 0;
+    renderElapsed = 0;
+    return;
+  }
+
   wildfire.update(deltaTime);
   renderElapsed += deltaTime;
 
@@ -1447,6 +1531,7 @@ function startMissionAnimation() {
 
 window.addEventListener("firebreak:statechange", (event) => {
   if (event.detail.currentState === GAME_STATES.PLAYING) {
+    renderHud();
     startMissionAnimation();
   } else if (event.detail.currentState === GAME_STATES.START) {
     forestMap.cells.forEach((row) => {
@@ -1458,9 +1543,13 @@ window.addEventListener("firebreak:statechange", (event) => {
       });
     });
     availableFirebreakResources = INITIAL_FIREBREAK_RESOURCES;
-    renderFirebreakStock();
     wildfire.reset();
     evacuationRoutes.clear();
+    currentLevel = 1;
+    missionScore = 0;
+    remainingMissionTime = MISSION_DURATION_SECONDS;
+    renderFirebreakStock();
+    renderHud();
     pendingEvacuationStart = null;
     selectedCell = null;
     hoveredCell = null;

@@ -138,6 +138,29 @@
             <p class="map-interaction-status" id="map-interaction-status" role="status" aria-live="polite">Inspect selected · Start the mission to interact with the map.</p>
           </div>
 
+          <div class="game-hud" role="group" aria-label="Mission heads-up display">
+            <div class="game-hud__metric">
+              <span class="game-hud__label">LEVEL</span>
+              <strong class="game-hud__value" id="hud-level">01</strong>
+            </div>
+            <div class="game-hud__metric">
+              <span class="game-hud__label">SCORE</span>
+              <strong class="game-hud__value" id="hud-score">0000</strong>
+            </div>
+            <div class="game-hud__metric">
+              <span class="game-hud__label">TIME LEFT</span>
+              <strong class="game-hud__value game-hud__value--time" id="hud-time-remaining">03:00</strong>
+            </div>
+            <div class="game-hud__metric">
+              <span class="game-hud__label">FIREBREAKS</span>
+              <strong class="game-hud__value" id="hud-firebreak-resources">12</strong>
+            </div>
+            <div class="game-hud__metric">
+              <span class="game-hud__label">EVAC ROUTES</span>
+              <strong class="game-hud__value game-hud__value--routes" id="hud-route-status" data-state="none">Not set</strong>
+            </div>
+          </div>
+
           <div class="game__board">
             <div class="map-coordinates map-coordinates--top" aria-hidden="true"><span>42°18'N</span><span>42°20'N</span><span>42°22'N</span><span>42°24'N</span></div>
             <div class="map-coordinates map-coordinates--side" aria-hidden="true"><span>121°42'W</span><span>121°44'W</span><span>121°46'W</span></div>
@@ -213,7 +236,7 @@
 
       <footer class="command-footer">
         <div class="command-footer__hint"><span class="keyboard-key">SPACE</span> Pause command <span class="footer-divider">·</span> Select a unit to issue orders</div>
-        <div class="command-footer__right"><span>MISSION TIME</span><strong>00:18:42</strong><span class="footer-divider">·</span><span class="connection"><i></i> ALL SYSTEMS NOMINAL</span></div>
+        <div class="command-footer__right"><span>MISSION TIME</span><strong id="mission-elapsed-time">00:00</strong><span class="footer-divider">·</span><span class="connection"><i></i> ALL SYSTEMS NOMINAL</span></div>
       </footer>
     </main>
   </body>

@@ -635,6 +635,52 @@ h1 {
   color: #e6bd75;
 }
 
+.game-hud {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding: 9px 13px;
+  border-bottom: 1px solid #344137;
+  background: #202b23;
+}
+
+.game-hud__metric {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  padding: 2px 8px;
+  border-left: 1px solid #38463a;
+}
+
+.game-hud__metric:first-child {
+  border-left: 0;
+}
+
+.game-hud__label {
+  color: #829085;
+  font-size: 0.5rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+
+.game-hud__value {
+  overflow: hidden;
+  color: #e1e9dd;
+  font: 700 0.78rem/1.2 "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.game-hud__value--time[data-urgent="true"],
+.game-hud__value--routes[data-state="warning"] {
+  color: #ff9a7d;
+}
+
+.game-hud__value--routes[data-state="clear"] {
+  color: #a7f2cb;
+}
+
 .game__board {
   position: relative;
   min-height: 290px;
@@ -1334,6 +1380,24 @@ canvas {
 
   .map-command-tool__copy small {
     display: none;
+  }
+
+  .game-hud {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px 3px;
+    padding: 8px 10px;
+  }
+
+  .game-hud__metric {
+    padding: 2px 5px;
+  }
+
+  .game-hud__value {
+    font-size: 0.68rem;
+  }
+
+  .game-hud__value--routes {
+    font-size: 0.56rem;
   }
 
   .map-zoom {
