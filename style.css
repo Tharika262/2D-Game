@@ -817,7 +817,7 @@ h1 {
   position: relative;
   min-height: 290px;
   flex: 1;
-  overflow: hidden;
+  overflow: clip;
   cursor: crosshair;
   background:
     radial-gradient(ellipse at 52% 47%, rgb(104 128 77 / 23%), transparent 39%),
