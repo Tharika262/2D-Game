@@ -545,6 +545,11 @@ h1 {
   background: #26383a;
 }
 
+.map-command-tool[data-map-tool="evacuation-route"][aria-pressed="true"] {
+  border-color: #75b9a1;
+  background: #263a35;
+}
+
 .map-command-tool:focus-visible {
   outline: 2px solid #dbe8c5;
   outline-offset: 2px;
@@ -570,6 +575,10 @@ h1 {
 
 .map-command-tool[data-map-tool="water"] .map-command-tool__icon {
   color: #8dc8d4;
+}
+
+.map-command-tool[data-map-tool="evacuation-route"] .map-command-tool__icon {
+  color: #91d8bd;
 }
 
 .map-command-tool__copy {
@@ -934,6 +943,12 @@ canvas {
   height: 0;
   display: inline-block;
   border-top: 2px dashed #d8d08b;
+}
+
+.legend-line--route {
+  height: 0;
+  display: inline-block;
+  border-top: 2px dashed #a7f2cb;
 }
 
 .map-legend__updated {

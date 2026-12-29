@@ -130,6 +130,10 @@
                 <span class="map-command-tool__icon" aria-hidden="true">W</span>
                 <span class="map-command-tool__copy"><strong>Water drop</strong><small>Extinguish fire</small></span>
               </button>
+              <button class="map-command-tool" type="button" data-map-tool="evacuation-route" aria-pressed="false" aria-label="Evacuation route tool, connect a marked start to a safe zone">
+                <span class="map-command-tool__icon" aria-hidden="true">R</span>
+                <span class="map-command-tool__copy"><strong>Route</strong><small>Connect to safe zone</small></span>
+              </button>
             </div>
             <p class="map-interaction-status" id="map-interaction-status" role="status" aria-live="polite">Inspect selected · Start the mission to interact with the map.</p>
           </div>
@@ -139,7 +143,7 @@
             <div class="map-coordinates map-coordinates--side" aria-hidden="true"><span>121°42'W</span><span>121°44'W</span><span>121°46'W</span></div>
             <canvas
               id="game-canvas"
-              aria-label="Tactical forest map with fire locations, safe zones, evacuation points, and the commander"
+              aria-label="Tactical forest map with fire locations, evacuation route starts, safe zones, evacuation points, and the commander"
               role="img"
             >
               Your browser does not support the HTML5 canvas.
@@ -164,6 +168,7 @@
             <span><i class="legend-dot legend-dot--crew"></i> Response unit</span>
             <span><i class="legend-dot legend-dot--asset"></i> Protected asset</span>
             <span><i class="legend-dot legend-dot--safe"></i> Safe zone</span>
+            <span><i class="legend-line legend-line--route"></i> Evacuation route</span>
             <span><i class="legend-dot legend-dot--evac"></i> Evacuation point</span>
             <span><i class="legend-dot legend-dot--commander"></i> Commander</span>
             <span class="map-legend__updated">UPDATED 14:32:18</span>

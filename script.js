@@ -3,6 +3,8 @@ const context = canvas.getContext("2d");
 let selectedTool = "inspect";
 let selectedCell = null;
 let hoveredCell = null;
+let pendingEvacuationStart = null;
+const evacuationRoutes = new Map();
 const INITIAL_FIREBREAK_RESOURCES = 12;
 let availableFirebreakResources = INITIAL_FIREBREAK_RESOURCES;
 
@@ -141,6 +143,10 @@ const FIRE_LOCATIONS = [
 const EVACUATION_POINTS = [
   { column: 3, row: 3, label: "EVAC 01" },
   { column: 20, row: 15, label: "EVAC 02" },
+];
+const EVACUATION_STARTS = [
+  { id: "start-01", column: 8, row: 12, label: "START 01" },
+  { id: "start-02", column: 16, row: 5, label: "START 02" },
 ];
 const COMMANDER_POSITION = { column: 12, row: 12 };
 
@@ -445,6 +451,8 @@ function drawForest(width, height) {
   drawCellGrid(width, height, cellWidth, cellHeight);
   drawPlacedFirebreaks(cellWidth, cellHeight);
   drawSafeZones(cellWidth, cellHeight);
+  drawEvacuationRoutes(cellWidth, cellHeight);
+  drawEvacuationStarts(cellWidth, cellHeight);
   drawEvacuationPoints(cellWidth, cellHeight);
   drawCommander(cellWidth, cellHeight);
   drawBurningCells(cellWidth, cellHeight);
@@ -844,6 +852,83 @@ function drawEvacuationPoints(cellWidth, cellHeight) {
   });
 }
 
+function drawEvacuationRoutes(cellWidth, cellHeight) {
+  const size = Math.min(cellWidth, cellHeight);
+
+  evacuationRoutes.forEach((route) => {
+    const start = EVACUATION_STARTS.find((point) => point.id === route.startId);
+    const zone = forestMap.safeZones[route.safeZoneIndex];
+    if (!start || !zone) {
+      return;
+    }
+
+    const startX = (start.column + 0.5) * cellWidth;
+    const startY = (start.row + 0.5) * cellHeight;
+    const destinationX = (zone.column + zone.columns / 2) * cellWidth;
+    const destinationY = (zone.row + zone.rows / 2) * cellHeight;
+    const angle = Math.atan2(destinationY - startY, destinationX - startX);
+    const arrowSize = size * 0.28;
+
+    context.lineCap = "round";
+    context.beginPath();
+    context.moveTo(startX, startY);
+    context.lineTo(destinationX, destinationY);
+    context.strokeStyle = "rgb(15 35 30 / 88%)";
+    context.lineWidth = Math.max(3, size * 0.2);
+    context.setLineDash([]);
+    context.stroke();
+
+    context.beginPath();
+    context.moveTo(startX, startY);
+    context.lineTo(destinationX, destinationY);
+    context.strokeStyle = "#a7f2cb";
+    context.lineWidth = Math.max(2, size * 0.1);
+    context.setLineDash([size * 0.3, size * 0.15]);
+    context.stroke();
+    context.setLineDash([]);
+
+    context.fillStyle = "#d7ffe9";
+    context.beginPath();
+    context.moveTo(destinationX, destinationY);
+    context.lineTo(
+      destinationX - Math.cos(angle - Math.PI / 6) * arrowSize,
+      destinationY - Math.sin(angle - Math.PI / 6) * arrowSize,
+    );
+    context.lineTo(
+      destinationX - Math.cos(angle + Math.PI / 6) * arrowSize,
+      destinationY - Math.sin(angle + Math.PI / 6) * arrowSize,
+    );
+    context.closePath();
+    context.fill();
+  });
+}
+
+function drawEvacuationStarts(cellWidth, cellHeight) {
+  const size = Math.min(cellWidth, cellHeight);
+
+  EVACUATION_STARTS.forEach((start) => {
+    const centerX = (start.column + 0.5) * cellWidth;
+    const centerY = (start.row + 0.5) * cellHeight;
+    const radius = size * 0.29;
+    const isPending = pendingEvacuationStart && pendingEvacuationStart.id === start.id;
+
+    context.fillStyle = "rgb(18 46 42 / 94%)";
+    context.strokeStyle = isPending ? "#f5dc88" : "#91d8bd";
+    context.lineWidth = Math.max(1.5, size * 0.07);
+    context.beginPath();
+    context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+
+    context.fillStyle = "#e0fff0";
+    context.font = `800 ${Math.max(7, size * 0.34)}px Segoe UI, sans-serif`;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText("S", centerX, centerY + 0.5);
+    drawFeatureLabel(centerX, centerY + size * 0.6, start.label, "#17382f", "#d0f5e3", size);
+  });
+}
+
 function drawCommander(cellWidth, cellHeight) {
   const size = Math.min(cellWidth, cellHeight);
   const centerX = (forestMap.commander.column + 0.5) * cellWidth;
@@ -926,6 +1011,12 @@ function drawCellIndicators(cellWidth, cellHeight) {
       const canWater = cell.fire && cell.fire.status === "burning";
       fill = canWater ? "rgb(118 193 211 / 16%)" : "rgb(224 109 91 / 13%)";
       outline = canWater ? "#91d1df" : "#e58b78";
+    } else if (selectedTool === "evacuation-route") {
+      const isValidTarget = pendingEvacuationStart
+        ? getSafeZoneIndexAt(hoveredCell) !== -1
+        : Boolean(getEvacuationStartAt(hoveredCell));
+      fill = isValidTarget ? "rgb(118 211 177 / 16%)" : "rgb(224 109 91 / 13%)";
+      outline = isValidTarget ? "#a7f2cb" : "#e58b78";
     }
 
     context.fillStyle = fill;
@@ -960,11 +1051,13 @@ const TOOL_LABELS = Object.freeze({
   inspect: "Inspect",
   firebreak: "Firebreak",
   water: "Water drop",
+  "evacuation-route": "Evacuation route",
 });
 const TOOL_INSTRUCTIONS = Object.freeze({
   inspect: "Tap a cell to inspect its terrain and fire status.",
   firebreak: "Tap a grass or forest cell to clear a firebreak.",
   water: "Tap a burning cell to extinguish it.",
+  "evacuation-route": "Tap a marked start, then a safe zone to plot a route.",
 });
 const TERRAIN_LABELS = Object.freeze({
   [CELL_TYPES.GRASS]: "Grass",
@@ -988,6 +1081,7 @@ function setupMapInteractions() {
       }
 
       selectedTool = tool;
+      pendingEvacuationStart = null;
       buttons.forEach((toolButton) => {
         toolButton.setAttribute("aria-pressed", String(toolButton === button));
       });
@@ -1071,6 +1165,38 @@ function sameCell(first, second) {
 function applySelectedTool(cell, position, status) {
   const cellName = `cell ${position.column + 1}, ${position.row + 1}`;
 
+  if (selectedTool === "evacuation-route") {
+    const start = getEvacuationStartAt(position);
+    if (start) {
+      pendingEvacuationStart = start;
+      status.textContent = `${start.label} selected · Tap a cell in a safe zone to set the destination.`;
+      status.dataset.feedback = "info";
+      return;
+    }
+
+    if (!pendingEvacuationStart) {
+      status.textContent = "Select a marked evacuation start before choosing a safe zone.";
+      status.dataset.feedback = "warning";
+      return;
+    }
+
+    const safeZoneIndex = getSafeZoneIndexAt(position);
+    if (safeZoneIndex === -1) {
+      status.textContent = "Choose a cell inside one of the marked safe zones.";
+      status.dataset.feedback = "warning";
+      return;
+    }
+
+    evacuationRoutes.set(pendingEvacuationStart.id, {
+      startId: pendingEvacuationStart.id,
+      safeZoneIndex,
+    });
+    status.textContent = `Route established · ${pendingEvacuationStart.label} → ${forestMap.safeZones[safeZoneIndex].label}.`;
+    status.dataset.feedback = "success";
+    pendingEvacuationStart = null;
+    return;
+  }
+
   if (selectedTool === "inspect") {
     const fireStatus = cell.fire
       ? cell.fire.status === "burning" ? " · Active fire" : cell.fire.status === "burned" ? " · Burned" : " · Extinguished"
@@ -1118,6 +1244,21 @@ function applySelectedTool(cell, position, status) {
     status.textContent = `Water drop deployed · Fire extinguished at ${cellName}.`;
     status.dataset.feedback = "success";
   }
+}
+
+function getEvacuationStartAt(position) {
+  return EVACUATION_STARTS.find((start) =>
+    start.column === position.column && start.row === position.row,
+  );
+}
+
+function getSafeZoneIndexAt(position) {
+  return forestMap.safeZones.findIndex((zone) =>
+    position.column >= zone.column &&
+    position.column < zone.column + zone.columns &&
+    position.row >= zone.row &&
+    position.row < zone.row + zone.rows,
+  );
 }
 
 function renderFirebreakStock() {
@@ -1194,6 +1335,8 @@ window.addEventListener("firebreak:statechange", (event) => {
     availableFirebreakResources = INITIAL_FIREBREAK_RESOURCES;
     renderFirebreakStock();
     wildfire.reset();
+    evacuationRoutes.clear();
+    pendingEvacuationStart = null;
     selectedCell = null;
     hoveredCell = null;
     selectedTool = "inspect";
