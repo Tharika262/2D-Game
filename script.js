@@ -30,7 +30,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
   [GAME_STATES.START]: [GAME_STATES.PLAYING],
   [GAME_STATES.PLAYING]: [GAME_STATES.LEVEL_COMPLETE, GAME_STATES.GAME_OVER],
   [GAME_STATES.LEVEL_COMPLETE]: [GAME_STATES.START, GAME_STATES.PLAYING],
-  [GAME_STATES.GAME_OVER]: [GAME_STATES.START],
+  [GAME_STATES.GAME_OVER]: [GAME_STATES.START, GAME_STATES.PLAYING],
 });
 
 const STATE_PRESENTATION = Object.freeze({
@@ -58,8 +58,8 @@ const STATE_PRESENTATION = Object.freeze({
     eyebrow: "OPERATION ENDED",
     title: "The fire has spread",
     description: "The response could not contain the fire. Review the field briefing and try again.",
-    action: "Try again",
-    hint: "A new deployment will begin from the briefing.",
+    action: "Restart Level",
+    hint: "Your final score is recorded.",
   },
 });
 
@@ -79,7 +79,9 @@ class GameStateManager {
         this.start();
       } else if (this.state === GAME_STATES.LEVEL_COMPLETE && currentLevel === 1) {
         this.startNextLevel();
-      } else if (this.state === GAME_STATES.LEVEL_COMPLETE || this.state === GAME_STATES.GAME_OVER) {
+      } else if (this.state === GAME_STATES.GAME_OVER) {
+        this.restartLevel();
+      } else if (this.state === GAME_STATES.LEVEL_COMPLETE) {
         this.reset();
       }
     });
@@ -109,6 +111,17 @@ class GameStateManager {
   gameOver(reason = "fire") {
     this.gameOverReason = reason;
     this.transitionTo(GAME_STATES.GAME_OVER);
+  }
+
+  restartLevel() {
+    if (this.state !== GAME_STATES.GAME_OVER) {
+      throw new Error("A level can only be restarted after game over.");
+    }
+
+    missionScore = 0;
+    tutorialStep = currentLevel === 1 ? "firebreak" : "level2Firebreak";
+    this.transitionTo(GAME_STATES.PLAYING);
+    loadLevel(currentLevel);
   }
 
   reset() {
@@ -164,13 +177,34 @@ class GameStateManager {
         hint: `Final score: ${missionScore} points.`,
       };
     }
-    if (this.state === GAME_STATES.GAME_OVER && this.gameOverReason === "time") {
+    if (this.state === GAME_STATES.GAME_OVER) {
       presentation = {
         ...presentation,
-        eyebrow: "TIME EXPIRED",
-        title: "The response window closed",
-        description: "The mission timer reached zero. Return to the briefing to prepare for another deployment.",
+        action: "Restart Level",
+        hint: `Final score: ${missionScore} points.`,
       };
+      if (this.gameOverReason === "time") {
+        presentation = {
+          ...presentation,
+          eyebrow: "TIME EXPIRED",
+          title: "The response window closed",
+          description: "The mission timer reached zero before the level objectives were secured.",
+        };
+      } else if (this.gameOverReason === "evacuation") {
+        presentation = {
+          ...presentation,
+          eyebrow: "EVACUATION OBJECTIVE LOST",
+          title: "Evacuation point overrun",
+          description: "Fire destroyed a required evacuation start. Restart the level to try again.",
+        };
+      } else if (this.gameOverReason === "firebreak") {
+        presentation = {
+          ...presentation,
+          eyebrow: "FIREBREAK OBJECTIVE LOST",
+          title: "No firebreaks remain",
+          description: "The required firebreak was not placed before the supply ran out.",
+        };
+      }
     }
     this.stateLabel.textContent = presentation.status;
     this.stateScreen.hidden = this.state === GAME_STATES.PLAYING;
@@ -1472,6 +1506,34 @@ function checkLevelVictory() {
   return true;
 }
 
+function checkLevelFailure() {
+  if (window.firebreakGame.state !== GAME_STATES.PLAYING) {
+    return false;
+  }
+
+  const hasFirebreak = forestMap.cells.some((row) =>
+    row.some((cell) => cell.playerPlacedFirebreak),
+  );
+  if (availableFirebreakResources === 0 && !hasFirebreak) {
+    window.firebreakGame.gameOver("firebreak");
+    return true;
+  }
+
+  const lostStarts = EVACUATION_STARTS.filter((start) => {
+    const cell = forestMap.cells[start.row][start.column];
+    return cell.fire && cell.fire.status === "burned";
+  });
+  const evacuationObjectiveLost = currentLevel === 1
+    ? lostStarts.length === EVACUATION_STARTS.length
+    : lostStarts.length > 0;
+  if (evacuationObjectiveLost) {
+    window.firebreakGame.gameOver("evacuation");
+    return true;
+  }
+
+  return false;
+}
+
 function getCellAtPointer(event) {
   const bounds = canvas.getBoundingClientRect();
   const x = event.clientX - bounds.left;
@@ -1782,6 +1844,12 @@ function runMissionFrame(timestamp) {
   }
 
   wildfire.update(deltaTime);
+  if (checkLevelFailure()) {
+    animationFrameId = null;
+    previousFrameTime = 0;
+    renderElapsed = 0;
+    return;
+  }
   renderElapsed += deltaTime;
 
   if (renderElapsed >= 1 / 24) {
