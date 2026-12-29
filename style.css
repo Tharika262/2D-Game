@@ -722,6 +722,13 @@ h1 {
   line-height: 1.4;
 }
 
+.tutorial-card__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+}
+
 .tutorial-card__step {
   flex: 0 0 auto;
   padding: 5px 8px;
@@ -731,6 +738,30 @@ h1 {
   font-size: 0.58rem;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
+}
+
+.tutorial-card__action {
+  padding: 6px 9px;
+  border: 1px solid #8ca66a;
+  border-radius: 5px;
+  background: #384834;
+  color: #e9f0da;
+  cursor: pointer;
+  font: 650 0.57rem/1.2 "Segoe UI", sans-serif;
+  white-space: nowrap;
+}
+
+.tutorial-card__action:hover {
+  background: #465a3e;
+}
+
+.tutorial-card__action:focus-visible {
+  outline: 2px solid #dbe8c5;
+  outline-offset: 2px;
+}
+
+.tutorial-card__action[hidden] {
+  display: none;
 }
 
 .game__board {
@@ -930,6 +961,7 @@ canvas {
 .map-alert {
   position: absolute;
   z-index: 5;
+  pointer-events: none;
   top: 17%;
   left: 27%;
   display: flex;
@@ -1458,6 +1490,17 @@ canvas {
 
   .tutorial-card__copy > p:last-child {
     font-size: 0.55rem;
+  }
+
+  .tutorial-card__actions {
+    align-items: end;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .tutorial-card__action {
+    padding: 5px 7px;
+    font-size: 0.53rem;
   }
 
   .map-zoom {

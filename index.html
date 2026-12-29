@@ -17,7 +17,7 @@
         </div>
         <div class="topbar__mission">
           <span class="status-dot" aria-hidden="true"></span>
-          <span>Operation Pinewatch</span>
+          <span id="operation-name">Operation Pinewatch</span>
           <span class="topbar__separator">/</span>
           <span class="muted">Live command</span>
         </div>
@@ -167,7 +167,10 @@
               <h3 id="tutorial-title">Place your first firebreak</h3>
               <p id="tutorial-instruction">Select Firebreak, then place it on a non-burning grass or forest cell.</p>
             </div>
-            <span class="tutorial-card__step" id="tutorial-step-marker" aria-hidden="true">1 / 2</span>
+            <div class="tutorial-card__actions">
+              <span class="tutorial-card__step" id="tutorial-step-marker" aria-hidden="true">1 / 2</span>
+              <button class="tutorial-card__action" id="level-advance-action" type="button" hidden>Start Level 2</button>
+            </div>
           </section>
 
           <div class="game__board">
@@ -189,7 +192,7 @@
             </section>
             <div class="map-overlay map-overlay--north" aria-hidden="true"><span>N</span> ↑</div>
             <div class="map-overlay map-overlay--scale" aria-hidden="true"><span></span> 2 km</div>
-            <div class="map-alert"><span class="map-alert__icon" aria-hidden="true">!</span><span><strong>Fire front advancing</strong><small>Sector 4 · 1.8 km from power station</small></span></div>
+            <div class="map-alert"><span class="map-alert__icon" aria-hidden="true">!</span><span><strong id="map-alert-title">Fire front advancing</strong><small id="map-alert-detail">Sector 4 · 1.8 km from power station</small></span></div>
             <div class="map-overlay map-overlay--layers">◈ <span>LAYERS</span></div>
           </div>
 

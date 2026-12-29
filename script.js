@@ -7,7 +7,7 @@ let pendingEvacuationStart = null;
 const evacuationRoutes = new Map();
 const INITIAL_FIREBREAK_RESOURCES = 12;
 let availableFirebreakResources = INITIAL_FIREBREAK_RESOURCES;
-const MISSION_DURATION_SECONDS = 180;
+let missionDurationSeconds = 180;
 const SCORE_REWARDS = Object.freeze({
   FIREBREAK: 10,
   WATER_DROP: 25,
@@ -15,8 +15,8 @@ const SCORE_REWARDS = Object.freeze({
 });
 let currentLevel = 1;
 let missionScore = 0;
-let remainingMissionTime = MISSION_DURATION_SECONDS;
-let lastRenderedRemainingSeconds = MISSION_DURATION_SECONDS;
+let remainingMissionTime = missionDurationSeconds;
+let lastRenderedRemainingSeconds = missionDurationSeconds;
 let tutorialStep = "firebreak";
 
 const GAME_STATES = Object.freeze({
@@ -120,6 +120,16 @@ class GameStateManager {
 
   renderState() {
     let presentation = STATE_PRESENTATION[this.state];
+    if (this.state === GAME_STATES.START && currentLevel === 2) {
+      presentation = {
+        ...presentation,
+        eyebrow: "LEVEL 2 · SPLIT FRONT",
+        title: "Ready to face both fire fronts?",
+        description: "Place firebreaks and secure both evacuation routes before the fronts converge.",
+        action: "Deploy to Level 2",
+        hint: "Twin Ridge has two active fire lines and a smaller barrier supply.",
+      };
+    }
     if (this.state === GAME_STATES.GAME_OVER && this.gameOverReason === "time") {
       presentation = {
         ...presentation,
@@ -169,6 +179,54 @@ const EVACUATION_STARTS = [
   { id: "start-02", column: 16, row: 5, label: "START 02" },
 ];
 const COMMANDER_POSITION = { column: 12, row: 12 };
+const LEVEL_CONFIGS = Object.freeze({
+  1: {
+    operationName: "Operation Pinewatch",
+    mapName: "Pinewatch region",
+    mapSeed: 1847,
+    forestThreshold: 0.52,
+    firebreakResources: 12,
+    missionDurationSeconds: 180,
+    spreadInterval: 3.5,
+    maxFireCells: 48,
+    fireLocations: FIRE_LOCATIONS,
+    trailRoutes: [
+      [[-1, 15], [3, 14], [6, 16], [9, 13], [12, 11], [15, 8], [14, 6], [18, 5], [21, 2], [24, 0]],
+      [[9, 13], [7, 10], [8, 7], [11, 5]],
+      [[15, 8], [18, 9], [21, 9], [24, 11]],
+    ],
+    firebreakRoutes: [
+      [[18, 1], [17, 5], [18, 8], [20, 10], [22, 12]],
+      [[18, 8], [20, 6], [23, 5]],
+    ],
+    alertTitle: "Fire front advancing",
+    alertDetail: "Sector 4 · 1.8 km from power station",
+  },
+  2: {
+    operationName: "Operation Twin Ridge",
+    mapName: "Twin Ridge forest",
+    mapSeed: 9473,
+    forestThreshold: 0.48,
+    firebreakResources: 10,
+    missionDurationSeconds: 210,
+    spreadInterval: 3.2,
+    maxFireCells: 54,
+    fireLocations: [
+      { column: 1, row: 8, intensity: "medium" },
+      { column: 22, row: 9, intensity: "high" },
+    ],
+    trailRoutes: [
+      [[-1, 8], [4, 8], [8, 10], [12, 8], [16, 10], [20, 8], [24, 10]],
+      [[4, 8], [5, 12], [9, 14], [13, 13], [17, 15], [22, 17]],
+      [[12, 8], [13, 4], [17, 3], [21, 5]],
+    ],
+    firebreakRoutes: [
+      [[12, 0], [12, 4], [11, 8], [12, 12]],
+    ],
+    alertTitle: "Two fronts closing in",
+    alertDetail: "West + east fire lines · Protect both evacuation corridors",
+  },
+});
 
 function createRandom(seed) {
   let value = seed;
@@ -178,8 +236,13 @@ function createRandom(seed) {
   };
 }
 
-function createForestMap() {
-  const random = createRandom(1847);
+function createForestMap(level = currentLevel) {
+  const settings = LEVEL_CONFIGS[level];
+  if (!settings) {
+    throw new RangeError(`Unknown forest map level: ${level}`);
+  }
+
+  const random = createRandom(settings.mapSeed);
   const terrainNoise = Array.from({ length: MAP_ROWS }, () =>
     Array.from({ length: MAP_COLUMNS }, random),
   );
@@ -199,7 +262,7 @@ function createForestMap() {
         }
       }
 
-      const type = nearbyTotal / nearbyCount > 0.52 ? CELL_TYPES.FOREST : CELL_TYPES.GRASS;
+      const type = nearbyTotal / nearbyCount > settings.forestThreshold ? CELL_TYPES.FOREST : CELL_TYPES.GRASS;
       return {
         type,
         variation: noise,
@@ -211,11 +274,8 @@ function createForestMap() {
     }),
   );
 
-  paintRoute(cells, [[-1, 15], [3, 14], [6, 16], [9, 13], [12, 11], [15, 8], [14, 6], [18, 5], [21, 2], [24, 0]], CELL_TYPES.TRAIL);
-  paintRoute(cells, [[9, 13], [7, 10], [8, 7], [11, 5]], CELL_TYPES.TRAIL);
-  paintRoute(cells, [[15, 8], [18, 9], [21, 9], [24, 11]], CELL_TYPES.TRAIL);
-  paintRoute(cells, [[18, 1], [17, 5], [18, 8], [20, 10], [22, 12]], CELL_TYPES.FIREBREAK);
-  paintRoute(cells, [[18, 8], [20, 6], [23, 5]], CELL_TYPES.FIREBREAK);
+  settings.trailRoutes.forEach((route) => paintRoute(cells, route, CELL_TYPES.TRAIL));
+  settings.firebreakRoutes.forEach((route) => paintRoute(cells, route, CELL_TYPES.FIREBREAK));
 
   SAFE_ZONES.forEach((zone) => {
     for (let row = zone.row; row < zone.row + zone.rows; row += 1) {
@@ -229,13 +289,14 @@ function createForestMap() {
   }));
 
   const reservedFireCells = new Set();
-  const fireLocations = FIRE_LOCATIONS.map((fire) => {
+  const fireLocations = settings.fireLocations.map((fire) => {
     const location = findNearestForestCell(cells, fire.column, fire.row, reservedFireCells);
     reservedFireCells.add(`${location.column},${location.row}`);
     return { ...fire, ...location };
   });
 
   return {
+    level,
     columns: MAP_COLUMNS,
     rows: MAP_ROWS,
     cells,
@@ -243,6 +304,10 @@ function createForestMap() {
     fireLocations,
     evacuationPoints: EVACUATION_POINTS,
     commander: COMMANDER_POSITION,
+    operationName: settings.operationName,
+    mapName: settings.mapName,
+    alertTitle: settings.alertTitle,
+    alertDetail: settings.alertDetail,
   };
 }
 
@@ -306,18 +371,27 @@ function paintRoute(cells, waypoints, type) {
   }
 }
 
-const forestMap = createForestMap();
+const forestMap = createForestMap(currentLevel);
 
 class WildfireSimulation {
   constructor(map) {
     this.map = map;
-    this.spreadInterval = 3.5;
     this.burnDuration = 18;
-    this.maxFireCells = 48;
-    this.random = createRandom(7391);
+    this.random = createRandom(7391 + map.level * 113);
     this.elapsed = 0;
     this.spreadElapsed = 0;
     this.totalIgnited = 0;
+    this.configureForLevel();
+  }
+
+  configureForLevel() {
+    const settings = LEVEL_CONFIGS[this.map.level];
+    if (!settings) {
+      throw new RangeError(`Unknown wildfire level: ${this.map.level}`);
+    }
+
+    this.spreadInterval = settings.spreadInterval;
+    this.maxFireCells = settings.maxFireCells;
     this.reset();
   }
 
@@ -327,7 +401,7 @@ class WildfireSimulation {
         delete cell.fire;
       });
     });
-    this.random = createRandom(7391);
+    this.random = createRandom(7391 + this.map.level * 113);
     this.elapsed = 0;
     this.spreadElapsed = 0;
     this.totalIgnited = 0;
@@ -442,6 +516,51 @@ class WildfireSimulation {
 }
 
 const wildfire = new WildfireSimulation(forestMap);
+
+function renderLevelPresentation() {
+  const settings = LEVEL_CONFIGS[currentLevel];
+  document.querySelector("#operation-name").textContent = settings.operationName;
+  document.querySelector("#map-title").textContent = settings.mapName;
+  document.querySelector("#map-alert-title").textContent = settings.alertTitle;
+  document.querySelector("#map-alert-detail").textContent = settings.alertDetail;
+  canvas.setAttribute(
+    "aria-label",
+    `Tactical ${settings.mapName} map with opposing fire fronts, evacuation starts, safe zones, and evacuation routes`,
+  );
+}
+
+function loadLevel(level) {
+  const settings = LEVEL_CONFIGS[level];
+  if (!settings) {
+    throw new RangeError(`Unknown game level: ${level}`);
+  }
+
+  currentLevel = level;
+  Object.assign(forestMap, createForestMap(level));
+  availableFirebreakResources = settings.firebreakResources;
+  missionDurationSeconds = settings.missionDurationSeconds;
+  remainingMissionTime = missionDurationSeconds;
+  lastRenderedRemainingSeconds = missionDurationSeconds;
+  evacuationRoutes.clear();
+  pendingEvacuationStart = null;
+  selectedCell = null;
+  hoveredCell = null;
+  selectedTool = "inspect";
+  wildfire.configureForLevel();
+  document.querySelectorAll("[data-map-tool]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.mapTool === selectedTool));
+  });
+  renderLevelPresentation();
+  renderFirebreakStock();
+  renderTutorial();
+
+  const status = document.querySelector("#map-interaction-status");
+  status.textContent = window.firebreakGame.state === GAME_STATES.PLAYING
+    ? `Level ${level} deployed · ${settings.alertDetail}.`
+    : "Inspect selected · Start the mission to interact with the map.";
+  status.dataset.feedback = "info";
+  resizeCanvas();
+}
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
@@ -1149,6 +1268,24 @@ const TUTORIAL_COPY = Object.freeze({
     instruction: "Your firebreak and evacuation route are ready. Continue protecting the region.",
     marker: "2 / 2",
   },
+  level2Firebreak: {
+    progress: "LEVEL 2 · STEP 1 OF 2",
+    title: "Slow both advancing fronts",
+    instruction: "Place a firebreak on a clear grass or forest cell to cut off the spreading fire.",
+    marker: "1 / 2",
+  },
+  level2Routes: {
+    progress: "LEVEL 2 · STEP 2 OF 2",
+    title: "Secure both evacuation routes",
+    instruction: "Connect START 01 and START 02 to safe zones. Keep both routes clear of fire.",
+    marker: "2 / 2",
+  },
+  level2Complete: {
+    progress: "LEVEL 2 · OBJECTIVES SECURED",
+    title: "Both routes are established",
+    instruction: "Continue holding the line. Use water and new firebreaks if either route is threatened.",
+    marker: "2 / 2",
+  },
 });
 const TERRAIN_LABELS = Object.freeze({
   [CELL_TYPES.GRASS]: "Grass",
@@ -1182,6 +1319,17 @@ function setupMapInteractions() {
       status.dataset.feedback = "info";
       drawCurrentMap();
     });
+  });
+
+  document.querySelector("#level-advance-action").addEventListener("click", () => {
+    if (window.firebreakGame.state !== GAME_STATES.PLAYING || tutorialStep !== "complete") {
+      status.textContent = "Complete the Level 1 tutorial before deploying to Level 2.";
+      status.dataset.feedback = "warning";
+      return;
+    }
+
+    tutorialStep = "level2Firebreak";
+    loadLevel(2);
   });
 
   board.addEventListener("click", (event) => {
@@ -1231,6 +1379,7 @@ function setupMapInteractions() {
 
 function renderTutorial() {
   const card = document.querySelector("#tutorial-card");
+  const levelAdvanceAction = document.querySelector("#level-advance-action");
   if (window.firebreakGame.state !== GAME_STATES.PLAYING) {
     card.hidden = true;
     return;
@@ -1238,6 +1387,7 @@ function renderTutorial() {
 
   const copy = TUTORIAL_COPY[tutorialStep];
   card.hidden = false;
+  levelAdvanceAction.hidden = !(currentLevel === 1 && tutorialStep === "complete");
   document.querySelector("#tutorial-progress").textContent = copy.progress;
   document.querySelector("#tutorial-title").textContent = copy.title;
   document.querySelector("#tutorial-instruction").textContent = copy.instruction;
@@ -1249,6 +1399,17 @@ function advanceTutorial(action) {
     tutorialStep = "route";
   } else if (tutorialStep === "route" && action === "route") {
     tutorialStep = "complete";
+  } else if (tutorialStep === "level2Firebreak" && action === "firebreak") {
+    tutorialStep = "level2Routes";
+  } else if (
+    tutorialStep === "level2Routes" &&
+    action === "route" &&
+    EVACUATION_STARTS.every((start) => {
+      const route = evacuationRoutes.get(start.id);
+      return route && route.isValid;
+    })
+  ) {
+    tutorialStep = "level2Complete";
   } else {
     return;
   }
@@ -1485,7 +1646,7 @@ function renderHud() {
   document.querySelector("#hud-time-remaining").textContent = formatMissionTime(remainingSeconds);
   document.querySelector("#hud-time-remaining").dataset.urgent = String(remainingSeconds <= 30);
   document.querySelector("#mission-elapsed-time").textContent = formatMissionTime(
-    MISSION_DURATION_SECONDS - remainingSeconds,
+    missionDurationSeconds - remainingSeconds,
   );
 
   const routeStatus = document.querySelector("#hud-route-status");
@@ -1526,6 +1687,7 @@ function drawCurrentMap() {
 }
 
 window.addEventListener("resize", resizeCanvas);
+renderLevelPresentation();
 resizeCanvas();
 
 window.firebreakGame = new GameStateManager();
@@ -1584,35 +1746,9 @@ window.addEventListener("firebreak:statechange", (event) => {
     renderTutorial();
     startMissionAnimation();
   } else if (event.detail.currentState === GAME_STATES.START) {
-    forestMap.cells.forEach((row) => {
-      row.forEach((cell) => {
-        if (cell.playerPlacedFirebreak) {
-          cell.type = cell.baseType;
-          delete cell.playerPlacedFirebreak;
-        }
-      });
-    });
-    availableFirebreakResources = INITIAL_FIREBREAK_RESOURCES;
-    wildfire.reset();
-    evacuationRoutes.clear();
-    currentLevel = 1;
     missionScore = 0;
-    remainingMissionTime = MISSION_DURATION_SECONDS;
-    tutorialStep = "firebreak";
-    renderFirebreakStock();
-    renderHud();
-    renderTutorial();
-    pendingEvacuationStart = null;
-    selectedCell = null;
-    hoveredCell = null;
-    selectedTool = "inspect";
-    document.querySelectorAll("[data-map-tool]").forEach((button) => {
-      button.setAttribute("aria-pressed", String(button.dataset.mapTool === selectedTool));
-    });
-    const status = document.querySelector("#map-interaction-status");
-    status.textContent = "Inspect selected · Start the mission to interact with the map.";
-    status.dataset.feedback = "info";
-    resizeCanvas();
+    tutorialStep = currentLevel === 1 ? "firebreak" : "level2Firebreak";
+    loadLevel(currentLevel);
   } else {
     renderTutorial();
   }
